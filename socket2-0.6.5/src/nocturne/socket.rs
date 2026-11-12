@@ -69,7 +69,7 @@ fn endpoints(h: RawHandle) -> io::Result<(libc::n_net_endpoint, libc::n_net_endp
     Ok((local, remote))
 }
 
-/// カーネルの TCP の socket の選びの始めの値（`common/net_abi.h`）。輪の大きさの 0 は網の設定に従う印。
+/// カーネルの TCP の socket の選びの始めの値（`common/net_abi.h`）。輪の大きさの 0 は変えない印で、開く時の大きさは網の核が決める。
 const OPTIONS_START: libc::n_net_tcp_options = libc::n_net_tcp_options {
     keepalive_idle: libc::N_TCP_KEEPALIVE_START_IDLE,
     keepalive_interval: libc::N_TCP_KEEPALIVE_START_INTERVAL,
@@ -889,8 +889,7 @@ impl Socket {
         }
     }
 
-    /// 輪の大きさ。開く前で値を置いていなければ、網の設定（N_NETWORK_TCP_RX_BYTES・N_NETWORK_TCP_TX_BYTES）の値を
-    /// カーネルが開く時に決めるので、まだ無い。
+    /// 輪の大きさ。開く前で値を置いていなければ、大きさはカーネルが開く時に網の核の大きさで決めるので、まだ無い。
     fn buffer_size(&self, of: impl FnOnce(&libc::n_net_tcp_options) -> u64) -> io::Result<usize> {
         match of(&self.options()?) {
             0 => Err(not_connected()),
