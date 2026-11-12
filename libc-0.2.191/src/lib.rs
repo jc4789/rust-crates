@@ -347,6 +347,14 @@ cfg_if! {
         pub use crate::wasi::*;
 
         prelude!();
+    } else if #[cfg(target_os = "nocturne")] {
+        mod primitives;
+        pub use crate::primitives::*;
+
+        mod nocturne;
+        pub use crate::nocturne::*;
+
+        prelude!();
     } else if #[cfg(target_os = "xous")] {
         mod primitives;
         pub use crate::primitives::*;

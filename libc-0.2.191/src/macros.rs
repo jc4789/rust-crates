@@ -154,9 +154,12 @@ macro_rules! prelude {
                 c_void,
                 intptr_t,
                 size_t,
-                ssize_t,
                 uintptr_t,
             };
+            // ssize_t は POSIX の型。ISO C だけの Nocturne は持たない。
+            #[allow(unused_imports)]
+            #[cfg(not(target_os = "nocturne"))]
+            pub(crate) use crate::ssize_t;
         }
     };
 }
