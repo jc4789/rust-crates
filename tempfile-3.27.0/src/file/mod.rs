@@ -11,6 +11,8 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
 use std::os::unix::io::{AsFd, AsRawFd, BorrowedFd, RawFd};
 #[cfg(windows)]
 use std::os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, RawHandle};
+#[cfg(target_os = "nocturne")]
+use std::os::nocturne::io::{AsHandle, AsRawHandle, BorrowedHandle, RawHandle};
 use std::path::{Path, PathBuf};
 
 use crate::env;
@@ -1091,7 +1093,7 @@ impl<F: AsRawFd> AsRawFd for NamedTempFile<F> {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "nocturne"))]
 impl<F: AsHandle> AsHandle for NamedTempFile<F> {
     #[inline]
     fn as_handle(&self) -> BorrowedHandle<'_> {
@@ -1099,7 +1101,7 @@ impl<F: AsHandle> AsHandle for NamedTempFile<F> {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "nocturne"))]
 impl<F: AsRawHandle> AsRawHandle for NamedTempFile<F> {
     #[inline]
     fn as_raw_handle(&self) -> RawHandle {

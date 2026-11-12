@@ -55,7 +55,7 @@ pub fn create_helper<R>(
         //    given that we're checking error kinds, but it could happen.
         #[cfg(all(
             feature = "getrandom",
-            any(windows, unix, target_os = "redox", target_os = "wasi")
+            any(windows, unix, target_os = "redox", target_os = "wasi", target_os = "nocturne")
         ))]
         if i == 3 {
             if let Ok(seed) = getrandom::u64() {

@@ -92,9 +92,13 @@ version = "0.3"
 version = "1.1.4"
 features = ["fs"]
 
-[target.'cfg(any(unix, windows, target_os = "wasi"))'.dependencies.getrandom]
+[target.'cfg(any(unix, windows, target_os = "wasi", target_os = "nocturne"))'.dependencies.getrandom]
 version = ">=0.3.0, <0.5"
 optional = true
+default-features = false
+
+[target.'cfg(target_os = "nocturne")'.dependencies.libc]
+version = "0.2.154"
 default-features = false
 
 [target."cfg(windows)".dependencies.windows-sys]
