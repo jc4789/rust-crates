@@ -38,6 +38,11 @@ mod windows;
 #[cfg(windows)]
 use windows as platform;
 
+#[cfg(target_os = "nocturne")]
+mod nocturne;
+#[cfg(target_os = "nocturne")]
+use nocturne as platform;
+
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
@@ -352,10 +357,22 @@ fn load_pem_certs(path: &Path, out: &mut CertificateResult) {
         }
     };
 
+    #[cfg(target_os = "nocturne")]
+    let before = out.certs.len();
     for result in iter {
         match result {
             Ok(cert) => out.certs.push(cert),
             Err(err) => out.pem_error(err, path),
+        }
+    }
+
+    // Nocturne の証明書の文書は、PEM の塊が無ければ証明書一枚の DER（DER の SEQUENCE で始まる）。
+    #[cfg(target_os = "nocturne")]
+    if out.certs.len() == before {
+        match fs::read(path) {
+            Ok(der) if der.first() == Some(&0x30) => out.certs.push(CertificateDer::from(der)),
+            Ok(_) => {}
+            Err(err) => out.io_error(err, path, "failed to read file"),
         }
     }
 }
