@@ -55,7 +55,6 @@ ssh = [
     "cred",
 ]
 unstable = []
-unstable-sha256 = ["libgit2-sys/unstable-sha256"]
 vendored-libgit2 = ["libgit2-sys/vendored"]
 vendored-openssl = [
     "openssl-sys/vendored",

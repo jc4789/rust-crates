@@ -101,6 +101,11 @@ pub fn bytes2path(b: &[u8]) -> &Path {
     use std::os::unix::prelude::*;
     Path::new(OsStr::from_bytes(b))
 }
+#[cfg(target_os = "nocturne")]
+pub fn bytes2path(b: &[u8]) -> &Path {
+    use std::os::nocturne::ffi::OsStrExt;
+    Path::new(OsStr::from_bytes(b))
+}
 #[cfg(windows)]
 pub fn bytes2path(b: &[u8]) -> &Path {
     use std::str;
@@ -164,6 +169,12 @@ impl IntoCString for OsString {
     #[cfg(unix)]
     fn into_c_string(self) -> Result<CString, Error> {
         use std::os::unix::prelude::*;
+        let s: &OsStr = self.as_ref();
+        Ok(CString::new(s.as_bytes())?)
+    }
+    #[cfg(target_os = "nocturne")]
+    fn into_c_string(self) -> Result<CString, Error> {
+        use std::os::nocturne::ffi::OsStrExt;
         let s: &OsStr = self.as_ref();
         Ok(CString::new(s.as_bytes())?)
     }
@@ -244,7 +255,7 @@ pub fn path_to_repo_path(path: &Path) -> Result<CString, Error> {
     }
     #[cfg(not(windows))]
     {
-        path.into_c_string()
+        fixup_windows_path(path.into_c_string()?)
     }
 }
 
@@ -252,7 +263,8 @@ pub fn cstring_to_repo_path<T: IntoCString>(path: T) -> Result<CString, Error> {
     fixup_windows_path(path.into_c_string()?)
 }
 
-#[cfg(windows)]
+// Nocturne のパスも `\` を区切りに持つ。libgit2 の repo の中のパスは `/` で区切る。
+#[cfg(any(windows, target_os = "nocturne"))]
 fn fixup_windows_path<P: Into<Vec<u8>>>(path: P) -> Result<CString, Error> {
     let mut bytes: Vec<u8> = path.into();
     for i in 0..bytes.len() {
@@ -263,7 +275,7 @@ fn fixup_windows_path<P: Into<Vec<u8>>>(path: P) -> Result<CString, Error> {
     Ok(CString::new(bytes)?)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "nocturne")))]
 fn fixup_windows_path(path: CString) -> Result<CString, Error> {
     Ok(path)
 }
@@ -276,7 +288,6 @@ fn fixup_windows_path(path: CString) -> Result<CString, Error> {
 #[inline]
 pub(crate) fn zeroed_raw_oid() -> raw::git_oid {
     raw::git_oid {
-        #[cfg(feature = "unstable-sha256")]
         kind: raw::GIT_OID_SHA1 as libc::c_uchar,
         id: [0; raw::GIT_OID_MAX_SIZE],
     }
@@ -308,7 +319,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "nocturne"))]
     fn path_to_repo_path_translate() {
         assert_repo_path_ok!("foo");
         assert_repo_path_ok!("foo/bar");

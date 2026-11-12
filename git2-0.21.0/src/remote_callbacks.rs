@@ -287,13 +287,7 @@ impl<'a> Binding for RemoteCallbacks<'a> {
                 callbacks.pack_progress = Some(pack_progress_cb);
             }
             if self.update_tips.is_some() {
-                let f: extern "C" fn(
-                    *const c_char,
-                    *const raw::git_oid,
-                    *const raw::git_oid,
-                    *mut c_void,
-                ) -> c_int = update_tips_cb;
-                callbacks.update_tips = Some(f);
+                callbacks.update_refs = Some(update_refs_cb);
             }
             if self.push_negotiation.is_some() {
                 callbacks.push_negotiation = Some(push_negotiation_cb);
@@ -305,7 +299,7 @@ impl<'a> Binding for RemoteCallbacks<'a> {
 }
 
 extern "C" fn credentials_cb(
-    ret: *mut *mut raw::git_cred,
+    ret: *mut *mut raw::git_credential,
     url: *const c_char,
     username_from_url: *const c_char,
     allowed_types: c_uint,
@@ -386,10 +380,11 @@ extern "C" fn sideband_progress_cb(str: *const c_char, len: c_int, payload: *mut
     }
 }
 
-extern "C" fn update_tips_cb(
+extern "C" fn update_refs_cb(
     refname: *const c_char,
     a: *const raw::git_oid,
     b: *const raw::git_oid,
+    _spec: *mut raw::git_refspec,
     data: *mut c_void,
 ) -> c_int {
     let ok = panic::wrap(|| unsafe {

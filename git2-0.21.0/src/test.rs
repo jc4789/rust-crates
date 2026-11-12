@@ -42,7 +42,6 @@ pub fn repo_init() -> (TempDir, Repository) {
     repo_init_ext(ObjectFormat::Sha1)
 }
 
-#[cfg(feature = "unstable-sha256")]
 pub fn repo_init_sha256() -> (TempDir, Repository) {
     repo_init_ext(ObjectFormat::Sha256)
 }
@@ -74,7 +73,7 @@ pub fn worktrees_env_init(repo: &Repository) -> (TempDir, Branch<'_>) {
     (wtdir, branch)
 }
 
-#[cfg(windows)]
+#[cfg(not(unix))]
 pub fn realpath(original: &Path) -> io::Result<PathBuf> {
     Ok(original.canonicalize()?.to_path_buf())
 }

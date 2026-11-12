@@ -11,7 +11,7 @@ use crate::{raw, Buf, ConfigLevel, Error, IntoCString, ObjectType};
 /// shared attributes and ignore files, too.
 ///
 /// `level` must be one of [`ConfigLevel::System`], [`ConfigLevel::Global`],
-/// [`ConfigLevel::XDG`], [`ConfigLevel::ProgramData`].
+/// [`ConfigLevel::XDG`].
 ///
 /// `path` lists directories delimited by `GIT_PATH_LIST_SEPARATOR`.
 /// Use magic path `$PATH` to include the old value of the path
@@ -37,7 +37,7 @@ where
 /// (generally based on environment variables).
 ///
 /// `level` must be one of [`ConfigLevel::System`], [`ConfigLevel::Global`],
-/// [`ConfigLevel::XDG`], [`ConfigLevel::ProgramData`].
+/// [`ConfigLevel::XDG`].
 ///
 /// This function is unsafe as it mutates the global state but cannot guarantee
 /// thread-safety. It needs to be externally synchronized with calls to access
@@ -55,7 +55,7 @@ pub unsafe fn reset_search_path(level: ConfigLevel) -> Result<(), Error> {
 /// Get the search path for a given level of config data.
 ///
 /// `level` must be one of [`ConfigLevel::System`], [`ConfigLevel::Global`],
-/// [`ConfigLevel::XDG`], [`ConfigLevel::ProgramData`].
+/// [`ConfigLevel::XDG`].
 ///
 /// This function is unsafe as it mutates the global state but cannot guarantee
 /// thread-safety. It needs to be externally synchronized with calls to access
@@ -120,7 +120,7 @@ pub unsafe fn set_cache_object_limit(kind: ObjectType, size: libc::size_t) -> Re
 /// # Safety
 /// This function is modifying a C global without synchronization, so it is not
 /// thread safe, and should only be called before any thread is spawned.
-pub unsafe fn set_cache_max_size(size: libc::ssize_t) -> Result<(), Error> {
+pub unsafe fn set_cache_max_size(size: isize) -> Result<(), Error> {
     crate::init();
     try_call!(raw::git_libgit2_opts(
         raw::GIT_OPT_SET_CACHE_MAX_SIZE as libc::c_int,
@@ -134,7 +134,7 @@ pub unsafe fn set_cache_max_size(size: libc::ssize_t) -> Result<(), Error> {
 /// # Safety
 /// This function is reading a C global without synchronization, so it is not
 /// thread safe, and should only be called before any thread is spawned.
-pub unsafe fn get_cached_memory() -> Result<(libc::ssize_t, libc::ssize_t), Error> {
+pub unsafe fn get_cached_memory() -> Result<(isize, isize), Error> {
     crate::init();
     let mut current = 0;
     let mut allowed = 0;

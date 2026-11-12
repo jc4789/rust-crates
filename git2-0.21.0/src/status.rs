@@ -70,7 +70,7 @@ impl StatusOptions {
     pub fn new() -> StatusOptions {
         unsafe {
             let mut raw = mem::zeroed();
-            let r = raw::git_status_init_options(&mut raw, raw::GIT_STATUS_OPTIONS_VERSION);
+            let r = raw::git_status_options_init(&mut raw, raw::GIT_STATUS_OPTIONS_VERSION);
             assert_eq!(r, 0);
             StatusOptions {
                 raw,

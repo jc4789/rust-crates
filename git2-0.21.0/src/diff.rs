@@ -56,11 +56,6 @@ pub struct DiffFindOptions {
 }
 
 /// Control behavior of formatting emails
-pub struct DiffFormatEmailOptions {
-    raw: raw::git_diff_format_email_options,
-}
-
-/// Control behavior of formatting emails
 pub struct DiffPatchidOptions {
     raw: raw::git_diff_patchid_options,
 }
@@ -253,41 +248,6 @@ impl<'repo> Diff<'repo> {
         Ok(())
     }
 
-    /// Create an e-mail ready patch from a diff.
-    ///
-    /// Matches the format created by `git format-patch`
-    #[doc(hidden)]
-    #[deprecated(note = "refactored to `Email::from_diff` to match upstream")]
-    pub fn format_email(
-        &mut self,
-        patch_no: usize,
-        total_patches: usize,
-        commit: &crate::Commit<'repo>,
-        opts: Option<&mut DiffFormatEmailOptions>,
-    ) -> Result<Buf, Error> {
-        assert!(patch_no > 0);
-        assert!(patch_no <= total_patches);
-        let mut default = DiffFormatEmailOptions::default();
-        let raw_opts = opts.map_or(&mut default.raw, |opts| &mut opts.raw);
-        let summary = commit.summary_bytes().unwrap();
-        let mut message = commit.message_bytes();
-        assert!(message.starts_with(summary));
-        message = &message[summary.len()..];
-        raw_opts.patch_no = patch_no;
-        raw_opts.total_patches = total_patches;
-        let id = commit.id();
-        raw_opts.id = id.raw();
-        raw_opts.summary = summary.as_ptr() as *const _;
-        raw_opts.body = message.as_ptr() as *const _;
-        raw_opts.author = commit.author().raw();
-        let buf = Buf::new();
-        #[allow(deprecated)]
-        unsafe {
-            try_call!(raw::git_diff_format_email(buf.raw(), self.raw, &*raw_opts));
-        }
-        Ok(buf)
-    }
-
     /// Create a patch ID from a diff.
     pub fn patchid(&self, opts: Option<&mut DiffPatchidOptions>) -> Result<Oid, Error> {
         let mut raw = crate::util::zeroed_raw_oid();
@@ -329,18 +289,10 @@ impl Diff<'static> {
         let len = buffer.len();
         // NOTE: Doesn't depend on repo, so lifetime can be 'static
         unsafe {
-            #[cfg(not(feature = "unstable-sha256"))]
-            {
-                let _ = format;
-                try_call!(raw::git_diff_from_buffer(&mut diff, data, len));
-            }
-            #[cfg(feature = "unstable-sha256")]
-            {
-                let mut opts: raw::git_diff_parse_options = std::mem::zeroed();
-                opts.version = raw::GIT_DIFF_PARSE_OPTIONS_VERSION;
-                opts.oid_type = format.raw();
-                try_call!(raw::git_diff_from_buffer(&mut diff, data, len, &mut opts));
-            }
+            let mut opts: raw::git_diff_parse_options = std::mem::zeroed();
+            opts.version = raw::GIT_DIFF_PARSE_OPTIONS_VERSION;
+            opts.oid_type = format.raw();
+            try_call!(raw::git_diff_from_buffer_ext(&mut diff, data, len, &mut opts));
             Ok(Diff::from_raw(diff))
         }
     }
@@ -696,7 +648,7 @@ impl DiffOptions {
             old_prefix: None,
             new_prefix: None,
         };
-        assert_eq!(unsafe { raw::git_diff_init_options(&mut opts.raw, 1) }, 0);
+        assert_eq!(unsafe { raw::git_diff_options_init(&mut opts.raw, 1) }, 0);
         opts
     }
 
@@ -1355,7 +1307,7 @@ impl DiffFindOptions {
             raw: unsafe { mem::zeroed() },
         };
         assert_eq!(
-            unsafe { raw::git_diff_find_init_options(&mut opts.raw, 1) },
+            unsafe { raw::git_diff_find_options_init(&mut opts.raw, 1) },
             0
         );
         opts
@@ -1513,44 +1465,6 @@ impl DiffFindOptions {
     }
 }
 
-impl Default for DiffFormatEmailOptions {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl DiffFormatEmailOptions {
-    /// Creates a new set of email options,
-    /// initialized to the default values
-    pub fn new() -> Self {
-        let mut opts = DiffFormatEmailOptions {
-            raw: unsafe { mem::zeroed() },
-        };
-        assert_eq!(
-            unsafe { raw::git_diff_format_email_options_init(&mut opts.raw, 1) },
-            0
-        );
-        opts
-    }
-
-    fn flag(&mut self, opt: u32, val: bool) -> &mut Self {
-        if val {
-            self.raw.flags |= opt;
-        } else {
-            self.raw.flags &= !opt;
-        }
-        self
-    }
-
-    /// Exclude `[PATCH]` from the subject header
-    pub fn exclude_subject_patch_header(&mut self, should_exclude: bool) -> &mut Self {
-        self.flag(
-            raw::GIT_DIFF_FORMAT_EMAIL_EXCLUDE_SUBJECT_PATCH_MARKER,
-            should_exclude,
-        )
-    }
-}
-
 impl DiffPatchidOptions {
     /// Creates a new set of patchid options,
     /// initialized to the default values
@@ -1573,9 +1487,8 @@ impl DiffPatchidOptions {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(feature = "unstable-sha256")]
     use crate::Diff;
-    use crate::{DiffLineType, DiffOptions, Oid, Signature, Time};
+    use crate::{DiffLineType, DiffOptions, Oid};
     use std::borrow::Borrow;
     use std::fs::File;
     use std::io::Write;
@@ -1699,136 +1612,6 @@ mod tests {
     }
 
     #[test]
-    fn format_email_simple() {
-        let (_td, repo) = crate::test::repo_init();
-        const COMMIT_MESSAGE: &str = "Modify some content";
-        const EXPECTED_EMAIL_START: &str = concat!(
-            "From f1234fb0588b6ed670779a34ba5c51ef962f285f Mon Sep 17 00:00:00 2001\n",
-            "From: Techcable <dummy@dummy.org>\n",
-            "Date: Tue, 11 Jan 1972 17:46:40 +0000\n",
-            "Subject: [PATCH] Modify some content\n",
-            "\n",
-            "---\n",
-            " file1.txt | 8 +++++---\n",
-            " 1 file changed, 5 insertions(+), 3 deletions(-)\n",
-            "\n",
-            "diff --git a/file1.txt b/file1.txt\n",
-            "index 94aaae8..af8f41d 100644\n",
-            "--- a/file1.txt\n",
-            "+++ b/file1.txt\n",
-            "@@ -1,15 +1,17 @@\n",
-            " file1.txt\n",
-            " file1.txt\n",
-            "+_file1.txt_\n",
-            " file1.txt\n",
-            " file1.txt\n",
-            " file1.txt\n",
-            " file1.txt\n",
-            "+\n",
-            "+\n",
-            " file1.txt\n",
-            " file1.txt\n",
-            " file1.txt\n",
-            " file1.txt\n",
-            " file1.txt\n",
-            "-file1.txt\n",
-            "-file1.txt\n",
-            "-file1.txt\n",
-            "+_file1.txt_\n",
-            "+_file1.txt_\n",
-            " file1.txt\n",
-            "--\n"
-        );
-        const ORIGINAL_FILE: &str = concat!(
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n"
-        );
-        const UPDATED_FILE: &str = concat!(
-            "file1.txt\n",
-            "file1.txt\n",
-            "_file1.txt_\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "\n",
-            "\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "file1.txt\n",
-            "_file1.txt_\n",
-            "_file1.txt_\n",
-            "file1.txt\n"
-        );
-        const FILE_MODE: i32 = 0o100644;
-        let original_file = repo.blob(ORIGINAL_FILE.as_bytes()).unwrap();
-        let updated_file = repo.blob(UPDATED_FILE.as_bytes()).unwrap();
-        let mut original_tree = repo.treebuilder(None).unwrap();
-        original_tree
-            .insert("file1.txt", original_file, FILE_MODE)
-            .unwrap();
-        let original_tree = original_tree.write().unwrap();
-        let mut updated_tree = repo.treebuilder(None).unwrap();
-        updated_tree
-            .insert("file1.txt", updated_file, FILE_MODE)
-            .unwrap();
-        let updated_tree = updated_tree.write().unwrap();
-        let time = Time::new(64_000_000, 0);
-        let author = Signature::new("Techcable", "dummy@dummy.org", &time).unwrap();
-        let updated_commit = repo
-            .commit(
-                None,
-                &author,
-                &author,
-                COMMIT_MESSAGE,
-                &repo.find_tree(updated_tree).unwrap(),
-                &[], // NOTE: Have no parents to ensure stable hash
-            )
-            .unwrap();
-        let updated_commit = repo.find_commit(updated_commit).unwrap();
-        let mut diff = repo
-            .diff_tree_to_tree(
-                Some(&repo.find_tree(original_tree).unwrap()),
-                Some(&repo.find_tree(updated_tree).unwrap()),
-                None,
-            )
-            .unwrap();
-        #[allow(deprecated)]
-        let actual_email = diff.format_email(1, 1, &updated_commit, None).unwrap();
-        let actual_email = actual_email.as_str().unwrap();
-        assert!(
-            actual_email.starts_with(EXPECTED_EMAIL_START),
-            "Unexpected email:\n{}",
-            actual_email
-        );
-        let mut remaining_lines = actual_email[EXPECTED_EMAIL_START.len()..].lines();
-        let version_line = remaining_lines.next();
-        assert!(
-            version_line.unwrap().starts_with("libgit2"),
-            "Invalid version line: {:?}",
-            version_line
-        );
-        while let Some(line) = remaining_lines.next() {
-            assert_eq!(line.trim(), "")
-        }
-    }
-
-    #[test]
     fn foreach_diff_line_origin_value() {
         let foo_path = Path::new("foo");
         let (td, repo) = crate::test::repo_init();
@@ -1883,7 +1666,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "unstable-sha256")]
     fn diff_sha256() {
         let (_td, repo) = crate::test::repo_init_sha256();
         let diff = repo.diff_tree_to_workdir(None, None).unwrap();
@@ -1899,7 +1681,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "unstable-sha256")]
     fn diff_from_buffer_sha256() {
         // Minimal patch with SHA256 OID (64 chars)
         let patch = b"diff --git a/file.txt b/file.txt
