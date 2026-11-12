@@ -239,6 +239,10 @@ pub(crate) mod unix {
 #[cfg(windows)]
 mod imp;
 
+#[path = "nocturne.rs"]
+#[cfg(target_os = "nocturne")]
+mod imp;
+
 mod kill;
 
 use crate::io::{AsyncRead, AsyncWrite, ReadBuf};

@@ -4,7 +4,8 @@ use crate::util::check_socket_for_blocking;
 
 use std::fmt;
 use std::io;
-use std::net::{self, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net;
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::task::{ready, Context, Poll};
 
 cfg_io_util! {
@@ -254,7 +255,12 @@ impl UdpSocket {
     /// [`std::net::UdpSocket`]: std::net::UdpSocket
     /// [`set_nonblocking`]: fn@std::net::UdpSocket::set_nonblocking
     pub fn into_std(self) -> io::Result<std::net::UdpSocket> {
-        #[cfg(not(windows))]
+        #[cfg(target_os = "nocturne")]
+        {
+            self.io.into_inner().map(std::net::UdpSocket::from)
+        }
+
+        #[cfg(not(any(windows, target_os = "nocturne")))]
         {
             use std::os::fd::{FromRawFd, IntoRawFd};
             self.io
@@ -2322,7 +2328,7 @@ impl fmt::Debug for UdpSocket {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "nocturne")))]
 mod sys {
     use super::UdpSocket;
     use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
@@ -2336,6 +2342,25 @@ mod sys {
     impl AsFd for UdpSocket {
         fn as_fd(&self) -> BorrowedFd<'_> {
             unsafe { BorrowedFd::borrow_raw(self.as_raw_fd()) }
+        }
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+mod sys {
+    use super::UdpSocket;
+    use std::os::nocturne::io::{AsHandle, AsRawHandle, BorrowedHandle, RawHandle};
+
+    impl AsRawHandle for UdpSocket {
+        fn as_raw_handle(&self) -> RawHandle {
+            self.io.as_raw_handle()
+        }
+    }
+
+    impl AsHandle for UdpSocket {
+        fn as_handle(&self) -> BorrowedHandle<'_> {
+            // SAFETY: ハンドルは self が持ち、self の間は開いている。
+            unsafe { BorrowedHandle::borrow_raw(self.as_raw_handle()) }
         }
     }
 }

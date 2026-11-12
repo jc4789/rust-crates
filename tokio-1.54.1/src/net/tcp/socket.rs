@@ -4,7 +4,7 @@ use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "nocturne")))]
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, RawFd};
 use std::time::Duration;
 
@@ -839,6 +839,15 @@ impl TcpSocket {
     /// }
     /// ```
     pub async fn connect(self, addr: SocketAddr) -> io::Result<TcpStream> {
+        // Nocturne：待たない socket の connect は <SYN> を送ったところで Ok を返し、手順の結果は送れる
+        // ようになった後に take_error が言う（socket2 の Nocturne の Socket::connect）。
+        #[cfg(target_os = "nocturne")]
+        let mio = {
+            self.inner.connect(&addr.into())?;
+            mio::net::TcpStream::from(self.inner.into_handle()?)
+        };
+
+        #[cfg(not(target_os = "nocturne"))]
         if let Err(err) = self.inner.connect(&addr.into()) {
             #[cfg(not(windows))]
             if err.raw_os_error() != Some(libc::EINPROGRESS) {
@@ -849,7 +858,7 @@ impl TcpSocket {
                 return Err(err);
             }
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "nocturne")))]
         let mio = {
             use std::os::fd::{FromRawFd, IntoRawFd};
 
@@ -906,7 +915,10 @@ impl TcpSocket {
     pub fn listen(self, backlog: u32) -> io::Result<TcpListener> {
         self.inner
             .listen(i32::try_from(backlog).unwrap_or(i32::MAX))?;
-        #[cfg(not(windows))]
+        #[cfg(target_os = "nocturne")]
+        let mio = mio::net::TcpListener::from(self.inner.into_handle()?);
+
+        #[cfg(not(any(windows, target_os = "nocturne")))]
         let mio = {
             use std::os::fd::{FromRawFd, IntoRawFd};
 
@@ -959,7 +971,14 @@ impl TcpSocket {
     /// }
     /// ```
     pub fn from_std_stream(std_stream: std::net::TcpStream) -> TcpSocket {
-        #[cfg(not(windows))]
+        #[cfg(target_os = "nocturne")]
+        {
+            TcpSocket {
+                inner: socket2::Socket::from(std_stream),
+            }
+        }
+
+        #[cfg(not(any(windows, target_os = "nocturne")))]
         {
             use std::os::fd::{FromRawFd, IntoRawFd};
 

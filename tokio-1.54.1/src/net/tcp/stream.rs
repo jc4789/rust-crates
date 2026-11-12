@@ -269,6 +269,11 @@ impl TcpStream {
     /// [`std::net::TcpStream`]: std::net::TcpStream
     /// [`set_nonblocking`]: fn@std::net::TcpStream::set_nonblocking
     pub fn into_std(self) -> io::Result<std::net::TcpStream> {
+        #[cfg(target_os = "nocturne")]
+        {
+            self.io.into_inner().map(std::net::TcpStream::from)
+        }
+
         #[cfg(unix)]
         {
             use std::os::unix::io::{FromRawFd, IntoRawFd};
@@ -1558,6 +1563,25 @@ mod sys {
     impl AsFd for TcpStream {
         fn as_fd(&self) -> BorrowedFd<'_> {
             unsafe { BorrowedFd::borrow_raw(self.as_raw_fd()) }
+        }
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+mod sys {
+    use super::TcpStream;
+    use std::os::nocturne::io::{AsHandle, AsRawHandle, BorrowedHandle, RawHandle};
+
+    impl AsRawHandle for TcpStream {
+        fn as_raw_handle(&self) -> RawHandle {
+            self.io.as_raw_handle()
+        }
+    }
+
+    impl AsHandle for TcpStream {
+        fn as_handle(&self) -> BorrowedHandle<'_> {
+            // SAFETY: ハンドルは self が持ち、self の間は開いている。
+            unsafe { BorrowedHandle::borrow_raw(self.as_raw_handle()) }
         }
     }
 }

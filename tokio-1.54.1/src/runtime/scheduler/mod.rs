@@ -302,6 +302,7 @@ cfg_not_rt! {
     #[cfg(any(
         feature = "net",
         all(unix, feature = "process"),
+        all(target_os = "nocturne", feature = "process"),
         all(unix, feature = "signal"),
         feature = "time",
     ))]

@@ -8,7 +8,8 @@ cfg_not_wasip1! {
 
 use std::fmt;
 use std::io;
-use std::net::{self, SocketAddr};
+use std::net;
+use std::net::SocketAddr;
 use std::task::{ready, Context, Poll};
 
 cfg_net! {
@@ -271,6 +272,11 @@ impl TcpListener {
     /// [`std::net::TcpListener`]: std::net::TcpListener
     /// [`set_nonblocking`]: fn@std::net::TcpListener::set_nonblocking
     pub fn into_std(self) -> io::Result<std::net::TcpListener> {
+        #[cfg(target_os = "nocturne")]
+        {
+            self.io.into_inner().map(std::net::TcpListener::from)
+        }
+
         #[cfg(unix)]
         {
             use std::os::unix::io::{FromRawFd, IntoRawFd};
@@ -418,6 +424,25 @@ mod sys {
     impl AsFd for TcpListener {
         fn as_fd(&self) -> BorrowedFd<'_> {
             unsafe { BorrowedFd::borrow_raw(self.as_raw_fd()) }
+        }
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+mod sys {
+    use super::TcpListener;
+    use std::os::nocturne::io::{AsHandle, AsRawHandle, BorrowedHandle, RawHandle};
+
+    impl AsRawHandle for TcpListener {
+        fn as_raw_handle(&self) -> RawHandle {
+            self.io.as_raw_handle()
+        }
+    }
+
+    impl AsHandle for TcpListener {
+        fn as_handle(&self) -> BorrowedHandle<'_> {
+            // SAFETY: ハンドルは self が持ち、self の間は開いている。
+            unsafe { BorrowedHandle::borrow_raw(self.as_raw_handle()) }
         }
     }
 }

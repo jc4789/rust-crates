@@ -2,6 +2,8 @@
 use super::unix::{self as os_impl};
 #[cfg(windows)]
 use super::windows::{self as os_impl};
+#[cfg(target_os = "nocturne")]
+use super::nocturne as os_impl;
 
 use std::io;
 

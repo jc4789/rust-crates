@@ -56,6 +56,9 @@ pub(crate) mod registry;
 pub mod unix;
 pub mod windows;
 
+#[cfg(target_os = "nocturne")]
+mod nocturne;
+
 mod reusable_box;
 use self::reusable_box::ReusableBoxFuture;
 

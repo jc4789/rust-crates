@@ -125,13 +125,19 @@ impl<E: Source> PollEvented<E> {
     }
 
     /// Returns a reference to the registration.
-    #[cfg(any(feature = "net", all(feature = "process", target_os = "linux")))]
+    #[cfg(any(
+        feature = "net",
+        all(feature = "process", target_os = "linux"),
+        all(feature = "process", target_os = "nocturne")
+    ))]
     pub(crate) fn registration(&self) -> &Registration {
         &self.registration
     }
 
     /// Deregisters the inner io from the registration and returns a Result containing the inner io.
     #[cfg(any(feature = "net", feature = "process"))]
+    // Nocturne の網の型に std との行き来は無く、使うのは子の管（process/nocturne.rs）だけ。
+    #[cfg(any(not(target_os = "nocturne"), feature = "process"))]
     pub(crate) fn into_inner(mut self) -> io::Result<E> {
         let mut inner = self.io.take().unwrap(); // As io shouldn't ever be None, just unwrap here.
         self.registration.deregister(&mut inner)?;

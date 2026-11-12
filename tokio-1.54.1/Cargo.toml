@@ -1013,7 +1013,7 @@ features = ["std"]
 optional = true
 default-features = false
 
-[target."cfg(unix)".dependencies.libc]
+[target.'cfg(any(unix, target_os = "nocturne"))'.dependencies.libc]
 version = "0.2.168"
 optional = true
 
