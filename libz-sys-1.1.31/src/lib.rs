@@ -28,7 +28,7 @@ type z_checksum = if_zng!(u32, c_ulong);
 pub type alloc_func = unsafe extern "C" fn(voidpf, uInt, uInt) -> voidpf;
 pub type Bytef = u8;
 pub type free_func = unsafe extern "C" fn(voidpf, voidpf);
-#[cfg(any(zng, feature = "libc"))]
+#[cfg(all(any(zng, feature = "libc"), not(target_os = "nocturne")))]
 pub type gzFile = *mut gzFile_s;
 pub type in_func = unsafe extern "C" fn(*mut c_void, *mut *const c_uchar) -> c_uint;
 pub type out_func = unsafe extern "C" fn(*mut c_void, *mut c_uchar, c_uint) -> c_int;
@@ -39,16 +39,21 @@ pub type voidp = *mut c_void;
 pub type voidpc = *const c_void;
 pub type voidpf = *mut c_void;
 
-#[cfg(any(zng, feature = "libc"))]
+#[cfg(all(any(zng, feature = "libc"), not(target_os = "nocturne")))]
 pub enum gzFile_s {}
 pub enum internal_state {}
 
 #[cfg(all(
     not(zng),
     feature = "libc",
-    not(all(target_family = "wasm", target_os = "unknown"))
+    not(all(target_family = "wasm", target_os = "unknown")),
+    not(target_os = "nocturne")
 ))]
 pub type z_off_t = libc::off_t;
+
+// Nocturne の C ライブラリーは ISO C で off_t が無い。zconf.h の z_off_t は long long。
+#[cfg(all(not(zng), feature = "libc", target_os = "nocturne"))]
+pub type z_off_t = i64;
 
 #[cfg(all(
     not(zng),
@@ -347,6 +352,18 @@ extern "C" {
     pub fn compressBound(sourceLen: z_size) -> z_size;
     #[link_name = zng_prefix!(crc32_combine)]
     pub fn crc32_combine(crc1: z_checksum, crc2: z_checksum, len2: z_off_t) -> z_checksum;
+    #[link_name = zng_prefix!(uncompress)]
+    pub fn uncompress(
+        dest: *mut Bytef,
+        destLen: *mut z_size,
+        source: *const Bytef,
+        sourceLen: z_size,
+    ) -> c_int;
+}
+
+// gz* は POSIX の descriptor を使う。C ライブラリーが ISO C の Nocturne では組まない（build.rs）。
+#[cfg(all(any(zng, feature = "libc"), not(target_os = "nocturne")))]
+extern "C" {
     #[link_name = zng_prefix!(gzdirect)]
     pub fn gzdirect(file: gzFile) -> c_int;
     #[link_name = zng_prefix!(gzdopen)]
@@ -385,13 +402,6 @@ extern "C" {
     pub fn gzungetc(c: c_int, file: gzFile) -> c_int;
     #[link_name = zng_prefix!(gzwrite)]
     pub fn gzwrite(file: gzFile, buf: voidpc, len: c_uint) -> c_int;
-    #[link_name = zng_prefix!(uncompress)]
-    pub fn uncompress(
-        dest: *mut Bytef,
-        destLen: *mut z_size,
-        source: *const Bytef,
-        sourceLen: z_size,
-    ) -> c_int;
 }
 
 pub const Z_NO_FLUSH: c_int = 0;

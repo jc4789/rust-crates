@@ -452,8 +452,8 @@ typedef uLong FAR uLongf;
 #endif
 
 #ifdef STDC
-#  ifndef Z_SOLO
-#    include <sys/types.h>      /* for off_t */
+#  if !defined(Z_SOLO) && !defined(__nocturne__)
+#    include <sys/types.h>      /* for off_t; Nocturne's C library is ISO C: z_off_t is long long */
 #  endif
 #endif
 

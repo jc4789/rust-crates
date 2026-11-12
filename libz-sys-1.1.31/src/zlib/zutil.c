@@ -6,7 +6,8 @@
 /* @(#) $Id$ */
 
 #include "zutil.h"
-#ifndef Z_SOLO
+/* Nocturne では gz* を組まない（C ライブラリーは ISO C で、POSIX の descriptor が無い）。zutil.c は gzguts.h の何も使わない。 */
+#if !defined(Z_SOLO) && !defined(__nocturne__)
 #  include "gzguts.h"
 #endif
 
