@@ -170,7 +170,8 @@ use crate::net::IpAddr;
     windows,
     target_os = "redox",
     target_os = "wasi",
-    target_os = "hermit"
+    target_os = "hermit",
+    target_os = "nocturne"
 ))]
 use crate::net::{SocketAddr, ToSocketAddrs};
 use crate::parser::{to_u32, Context, Parser, SchemeType, USERINFO};
@@ -190,7 +191,8 @@ use percent_encoding::utf8_percent_encode;
     windows,
     target_os = "redox",
     target_os = "wasi",
-    target_os = "hermit"
+    target_os = "hermit",
+    target_os = "nocturne"
 ))]
 use std::io;
 #[cfg(feature = "std")]
@@ -1335,7 +1337,8 @@ impl Url {
         windows,
         target_os = "redox",
         target_os = "wasi",
-        target_os = "hermit"
+        target_os = "hermit",
+        target_os = "nocturne"
     ))]
     pub fn socket_addrs(
         &self,
@@ -2546,7 +2549,8 @@ impl Url {
             windows,
             target_os = "redox",
             target_os = "wasi",
-            target_os = "hermit"
+            target_os = "hermit",
+            target_os = "nocturne"
         )
     ))]
     #[allow(clippy::result_unit_err)]
@@ -2594,7 +2598,8 @@ impl Url {
             windows,
             target_os = "redox",
             target_os = "wasi",
-            target_os = "hermit"
+            target_os = "hermit",
+            target_os = "nocturne"
         )
     ))]
     #[allow(clippy::result_unit_err)]
@@ -2719,7 +2724,8 @@ impl Url {
             windows,
             target_os = "redox",
             target_os = "wasi",
-            target_os = "hermit"
+            target_os = "hermit",
+            target_os = "nocturne"
         )
     ))]
     #[allow(clippy::result_unit_err)]
@@ -2990,6 +2996,21 @@ fn path_to_file_url_segments(
     path_to_file_url_segments_windows(path, serialization)
 }
 
+/// Nocturne のパスはドライブ `C:` 一つで、区切りは `\` と `/`。ドライブを省いた `\a` も `C:\a`
+/// （Nocturne の docs/nocturne-native-abi.md §3）。
+#[cfg(all(feature = "std", target_os = "nocturne"))]
+fn path_to_file_url_segments(
+    path: &Path,
+    serialization: &mut String,
+) -> Result<(u32, HostInternal), ()> {
+    if path.has_root() && !matches!(path.components().next(), Some(std::path::Component::Prefix(_))) {
+        let mut full = std::ffi::OsString::from("C:");
+        full.push(path.as_os_str());
+        return path_to_file_url_segments_windows(Path::new(&full), serialization);
+    }
+    path_to_file_url_segments_windows(path, serialization)
+}
+
 // Build this unconditionally to alleviate https://github.com/servo/rust-url/issues/102
 #[cfg(feature = "std")]
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -3120,6 +3141,43 @@ fn file_url_segments_to_pathbuf(
     segments: str::Split<char>,
 ) -> Result<PathBuf, ()> {
     file_url_segments_to_pathbuf_windows(estimated_capacity, host, segments)
+}
+
+/// Nocturne に別の機械のパス（UNC）は無い。ドライブの無い `file:///a` は `C:\a`（Nocturne の
+/// docs/nocturne-native-abi.md §3）。名は UTF-8。
+#[cfg(all(feature = "std", target_os = "nocturne"))]
+fn file_url_segments_to_pathbuf(
+    estimated_capacity: usize,
+    host: Option<&str>,
+    segments: str::Split<'_, char>,
+) -> Result<PathBuf, ()> {
+    use percent_encoding::percent_decode_str;
+    if host.is_some() {
+        return Err(());
+    }
+    let mut string = String::new();
+    string.try_reserve(estimated_capacity + 2).map_err(|_| ())?;
+    let mut segments = segments.peekable();
+    let drive = segments
+        .peek()
+        .and_then(|first| percent_decode_str(first).decode_utf8().ok())
+        .filter(|first| {
+            let bytes = first.as_bytes();
+            bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+        })
+        .map(|first| first.into_owned());
+    match drive {
+        Some(drive) => {
+            string.push_str(&drive);
+            segments.next();
+        }
+        None => string.push_str("C:"),
+    }
+    for segment in segments {
+        string.push('\\');
+        string.push_str(&percent_decode_str(segment).decode_utf8().map_err(|_| ())?);
+    }
+    Ok(PathBuf::from(string))
 }
 
 // Build this unconditionally to alleviate https://github.com/servo/rust-url/issues/102
