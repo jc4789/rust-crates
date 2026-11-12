@@ -38,6 +38,8 @@ fn main() {
     if !(want_static
         // pkg-config just never works here
         || target.contains("msvc")
+        // Nocturne has no zlib of its own: it is built below.
+        || target.contains("nocturne")
         || host_and_target_contain("freebsd")
         || host_and_target_contain("dragonfly"))
     {
@@ -79,7 +81,7 @@ fn main() {
     // - MSVC basically never has zlib preinstalled
     // - MinGW picks up a bunch of weird paths we don't like
     // - Explicit opt-in via `want_static`
-    if target.contains("msvc") || target.contains("pc-windows-gnu") || want_static {
+    if target.contains("msvc") || target.contains("pc-windows-gnu") || target.contains("nocturne") || want_static {
         return build_zlib(&mut cfg, &target);
     }
 
@@ -121,6 +123,8 @@ fn build_zlib(cfg: &mut cc::Build, target: &str) {
         // zlib 1.3.2 uses `NULL` directly in compress.c/uncompr.c, but the
         // Z_SOLO config path doesn't pull in headers that always define it.
         cfg.define("NULL", Some("0"));
+    } else if target.contains("nocturne") {
+        // Nocturne's C library is ISO C: the gz* functions, which use POSIX descriptors, are not built.
     } else {
         cfg.file("src/zlib/gzclose.c")
             .file("src/zlib/gzlib.c")
@@ -133,7 +137,10 @@ fn build_zlib(cfg: &mut cc::Build, target: &str) {
     cfg.define("STDC", None);
 
     if !target.contains("windows") {
-        cfg.define("_LARGEFILE64_SOURCE", None);
+        // POSIX large files: zconf.h would include unistd.h for them, which Nocturne does not have.
+        if !target.contains("nocturne") {
+            cfg.define("_LARGEFILE64_SOURCE", None);
+        }
         cfg.flag("-fvisibility=hidden");
     }
 
