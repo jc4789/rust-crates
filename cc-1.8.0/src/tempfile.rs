@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[cfg(not(any(unix, target_family = "wasm", windows, target_os = "motor")))]
+#[cfg(not(any(unix, target_family = "wasm", windows, target_os = "motor", target_os = "nocturne")))]
 compile_error!("Your system is not supported since cc cannot create named tempfile");
 
 fn rand() -> u64 {

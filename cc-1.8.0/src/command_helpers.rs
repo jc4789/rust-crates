@@ -212,7 +212,7 @@ impl StderrForwarder {
             #[cfg(feature = "parallel")]
             let to_reserve = if self.is_non_blocking && !self.bytes_available_failed {
                 match crate::parallel::stderr::bytes_available(stderr) {
-                    #[cfg(windows)]
+                    #[cfg(any(windows, target_os = "nocturne"))]
                     Ok(0) => break false,
                     #[cfg(unix)]
                     Ok(0) => {
@@ -221,7 +221,7 @@ impl StderrForwarder {
                         // continue with the non-blocking read anyway.
                         MIN_BUFFER_CAPACITY
                     }
-                    #[cfg(windows)]
+                    #[cfg(any(windows, target_os = "nocturne"))]
                     Err(_) => {
                         // On Windows, if we get an error then the pipe is broken, so flush
                         // the buffer and bail.
