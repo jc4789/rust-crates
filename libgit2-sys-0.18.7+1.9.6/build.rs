@@ -4,89 +4,56 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Tries to use system libgit2 and emits necessary build script instructions.
-fn try_system_libgit2(
-    experimental_sha256: bool,
-) -> Result<pkg_config::Library, Box<dyn std::error::Error>> {
-    let mut cfg = pkg_config::Config::new();
-    let range_version = "1.9.6".."1.10.0";
+/// libgit2 を組む先。土台の層（src/util の win32・unix・nocturne）と、OS が持つ部品が違う。
+#[derive(Clone, Copy, PartialEq)]
+enum Platform {
+    Windows,
+    Apple,
+    Nocturne,
+    Unix,
+}
 
-    let lib = if experimental_sha256 {
-        // Determine whether experimental SHA256 object support is enabled.
-        //
-        // Given the SHA256 support is ABI-incompatible,
-        // we take a conservative approach here:
-        //
-        // 1. Only accept if the library name has the `-experimental` suffix
-        // 2. The experimental library must have an `experimental.h` header file
-        //    containing an enabled `GIT_EXPERIMENTAL_SHA256` constant.
-        //
-        // See how libgit2 handles experimental features:
-        // https://github.com/libgit2/libgit2/blob/3ac4c0adb1064bad16a7f980d87e7261753fd07e/cmake/ExperimentalFeatures.cmake
-        match cfg
-            .range_version(range_version.clone())
-            .probe("libgit2-experimental")
-        {
-            Ok(lib) => {
-                let sha256_constant_in_header = lib.include_paths.iter().any(|path| {
-                    let header = path.join("git2/experimental.h");
-                    let contents = match std::fs::read_to_string(header) {
-                        Ok(s) => s,
-                        Err(_) => return false,
-                    };
-                    if contents.contains("#cmakedefine") {
-                        // still template
-                        return false;
-                    }
-                    contents
-                        .lines()
-                        .any(|l| l.starts_with("#define GIT_EXPERIMENTAL_SHA256 1"))
-                });
-                if sha256_constant_in_header {
-                    println!("cargo:rustc-cfg=libgit2_experimental_sha256");
-                    lib
-                } else {
-                    println!("cargo:warning=no GIT_EXPERIMENTAL_SHA256 constant in headers");
-                    return Err(
-                        "GIT_EXPERIMENTAL_SHA256 wasn't enabled for libgit2-experimental library"
-                            .into(),
-                    );
-                }
+/// 系の libgit2 を使えるなら、その場所を伝える。
+fn try_system_libgit2() -> Result<pkg_config::Library, Box<dyn std::error::Error>> {
+    match pkg_config::Config::new()
+        .range_version("2.0.0".."2.1.0")
+        .probe("libgit2")
+    {
+        Ok(lib) => {
+            for include in &lib.include_paths {
+                println!("cargo:root={}", include.display());
             }
-            Err(e) => {
-                println!("cargo:warning=failed to probe system libgit2-experimental: {e}");
-                return Err(e.into());
-            }
+            Ok(lib)
         }
-    } else {
-        match cfg.range_version(range_version).probe("libgit2") {
-            Ok(lib) => lib,
-            Err(e) => {
-                println!("cargo:warning=failed to probe system libgit2: {e}");
-                return Err(e.into());
-            }
+        Err(e) => {
+            println!("cargo:warning=failed to probe system libgit2: {e}");
+            Err(e.into())
         }
-    };
-
-    for include in &lib.include_paths {
-        println!("cargo:root={}", include.display());
     }
-    Ok(lib)
 }
 
 fn main() {
-    println!(
-        "cargo:rustc-check-cfg=cfg(\
-            libgit2_vendored,\
-            libgit2_experimental_sha256,\
-        )"
-    );
+    println!("cargo:rustc-check-cfg=cfg(libgit2_vendored)");
 
     let https = env::var("CARGO_FEATURE_HTTPS").is_ok();
     let ssh = env::var("CARGO_FEATURE_SSH").is_ok();
     let vendored = env::var("CARGO_FEATURE_VENDORED").is_ok();
     let zlib_ng_compat = env::var("CARGO_FEATURE_ZLIB_NG_COMPAT").is_ok();
-    let unstable_sha256 = env::var("CARGO_FEATURE_UNSTABLE_SHA256").is_ok();
+
+    let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
+    let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
+    let platform = if target_os == "nocturne" {
+        Platform::Nocturne
+    } else if env::var("CARGO_CFG_TARGET_FAMILY").map_or(false, |f| f.split(',').any(|f| f == "windows")) {
+        Platform::Windows
+    } else if env::var("CARGO_CFG_TARGET_VENDOR").map_or(false, |v| v == "apple") {
+        Platform::Apple
+    } else {
+        Platform::Unix
+    };
+    if ssh && platform == Platform::Nocturne {
+        panic!("Nocturne には SSH の client が無い：libgit2-sys の feature `ssh` は Nocturne では組めない");
+    }
 
     // Specify `LIBGIT2_NO_VENDOR` to force to use system libgit2.
     // Due to the additive nature of Cargo features, if some crate in the
@@ -95,8 +62,12 @@ fn main() {
     println!("cargo:rerun-if-env-changed=LIBGIT2_NO_VENDOR");
     let forced_no_vendor = env::var_os("LIBGIT2_NO_VENDOR").map_or(false, |s| s != "0");
 
+    // Nocturne には入れておく共有の library も pkg-config も無い：プログラムは自分の library を持つ。
+    if forced_no_vendor && platform == Platform::Nocturne {
+        panic!("`LIBGIT2_NO_VENDOR` は Nocturne では使えない：系の libgit2 は無く、libgit2 はプログラムと一緒に組む");
+    }
     if forced_no_vendor {
-        if try_system_libgit2(unstable_sha256).is_err() {
+        if try_system_libgit2().is_err() {
             panic!(
                 "\
 The environment variable `LIBGIT2_NO_VENDOR` has been set but no compatible system libgit2 could be found.
@@ -110,8 +81,8 @@ The build is now aborting. To disable, unset the variable or use `LIBGIT2_NO_VEN
     }
 
     // To use zlib-ng in zlib-compat mode, we have to build libgit2 ourselves.
-    let try_to_use_system_libgit2 = !vendored && !zlib_ng_compat;
-    if try_to_use_system_libgit2 && try_system_libgit2(unstable_sha256).is_ok() {
+    let try_to_use_system_libgit2 = !vendored && !zlib_ng_compat && platform != Platform::Nocturne;
+    if try_to_use_system_libgit2 && try_system_libgit2().is_ok() {
         // using system libgit2 has worked
         return;
     }
@@ -124,8 +95,6 @@ The build is now aborting. To disable, unset the variable or use `LIBGIT2_NO_VEN
             .status();
     }
 
-    let target = env::var("TARGET").unwrap();
-    let windows = target.contains("windows");
     let dst = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let include = dst.join("include");
     let mut cfg = cc::Build::new();
@@ -134,16 +103,15 @@ The build is now aborting. To disable, unset the variable or use `LIBGIT2_NO_VEN
     // Copy over all header files
     cp_r("libgit2/include", &include);
 
+    // 古い名（deprecated.h など）は持たない：lib.rs は 2.0 の今の口だけを結ぶ。静的な library なので、公の
+    // 関数の宣言に dllimport も visibility も付けない（GIT_STATIC）。
     cfg.include(&include)
         .include("libgit2/src/libgit2")
         .include("libgit2/src/util")
         .out_dir(dst.join("build"))
-        .warnings(false);
-
-    if unstable_sha256 {
-        println!("cargo:rustc-cfg=libgit2_experimental_sha256");
-        cfg.define("GIT_EXPERIMENTAL_SHA256", "1");
-    }
+        .warnings(false)
+        .define("GIT_DEPRECATE_HARD", None)
+        .define("GIT_STATIC", None);
 
     // Include all cross-platform C files
     add_c_files(&mut cfg, "libgit2/src/libgit2");
@@ -155,18 +123,17 @@ The build is now aborting. To disable, unset the variable or use `LIBGIT2_NO_VEN
     add_c_files(&mut cfg, "libgit2/src/libgit2/transports");
     add_c_files(&mut cfg, "libgit2/src/libgit2/streams");
 
-    // Always use bundled HTTP parser (llhttp) for now
-    cfg.include("libgit2/deps/llhttp");
-    add_c_files(&mut cfg, "libgit2/deps/llhttp");
-
     // external/system xdiff is not yet supported
     cfg.include("libgit2/deps/xdiff");
     add_c_files(&mut cfg, "libgit2/deps/xdiff");
 
+    // The reftable reference backend.
+    cfg.include("libgit2/deps/reftable");
+    add_c_files(&mut cfg, "libgit2/deps/reftable");
+
     // Use the included PCRE2 regex backend.
     // Keep these settings aligned with libgit2's bundled PCRE2 configuration.
-    cfg.define("GIT_REGEX_BUILTIN", "1")
-        .include("libgit2/deps/pcre2")
+    cfg.include("libgit2/deps/pcre2")
         .define("PCRE2_STATIC", None)
         .define("PCRE2_EXPORT", Some(""))
         .define("PCRE2_EXP_DECL", Some(""))
@@ -188,128 +155,151 @@ The build is now aborting. To disable, unset the variable or use `LIBGIT2_NO_VEN
     cfg.file("libgit2/src/util/allocators/failalloc.c");
     cfg.file("libgit2/src/util/allocators/stdalloc.c");
 
-    if windows {
-        if target.contains("msvc") {
-            cfg.define("_CRT_SECURE_NO_DEPRECATE", None);
-            cfg.define("_CRT_SECURE_NO_WARNINGS", None);
-        }
-        add_c_files(&mut cfg, "libgit2/src/util/win32");
-        cfg.define("STRSAFE_NO_DEPRECATE", None);
-        cfg.define("WIN32", None);
-        cfg.define("_WIN32_WINNT", Some("0x0600"));
-
-        // libgit2's build system claims that forks like mingw-w64 of MinGW
-        // still want this define to use C99 stdio functions automatically.
-        // Apparently libgit2 breaks at runtime if this isn't here? Who knows!
-        if target.contains("gnu") {
-            cfg.define("__USE_MINGW_ANSI_STDIO", "1");
-        }
-    } else {
-        add_c_files(&mut cfg, "libgit2/src/util/unix");
-        cfg.flag("-fvisibility=hidden");
-    }
-    if target.contains("solaris") || target.contains("illumos") {
-        cfg.define("_POSIX_C_SOURCE", "200112L");
-        cfg.define("__EXTENSIONS__", None);
-    }
-
-    let mut features = String::new();
-
-    features.push_str("#ifndef INCLUDE_features_h\n");
-    features.push_str("#define INCLUDE_features_h\n");
-    features.push_str("#define GIT_THREADS 1\n");
-    features.push_str("#define GIT_TRACE 1\n");
-    features.push_str("#define GIT_HTTPPARSER_BUILTIN 1\n");
-
-    if !target.contains("android") {
-        features.push_str("#define GIT_USE_NSEC 1\n");
-    }
-
-    if windows {
-        features.push_str("#define GIT_IO_WSAPOLL 1\n");
-    } else {
-        // Should we fallback to `select` as more systems have that?
-        features.push_str("#define GIT_IO_POLL 1\n");
-        features.push_str("#define GIT_IO_SELECT 1\n");
-    }
-
-    if target.contains("apple") {
-        features.push_str("#define GIT_USE_STAT_MTIMESPEC 1\n");
-    } else {
-        features.push_str("#define GIT_USE_STAT_MTIM 1\n");
-    }
-
+    let mut features = vec![
+        "GIT_THREADS",
+        "GIT_SHA1_BUILTIN",
+        "GIT_COMPRESSION_ZLIB",
+        "GIT_REGEX_BUILTIN",
+        "GIT_HTTP",
+    ];
     if env::var("CARGO_CFG_TARGET_POINTER_WIDTH").unwrap() == "32" {
-        features.push_str("#define GIT_ARCH_32 1\n");
+        features.push("GIT_ARCH_32");
     } else {
-        features.push_str("#define GIT_ARCH_64 1\n");
+        features.push("GIT_ARCH_64");
+    }
+
+    match platform {
+        Platform::Windows => {
+            if target_env == "msvc" {
+                cfg.define("_CRT_SECURE_NO_DEPRECATE", None);
+                cfg.define("_CRT_SECURE_NO_WARNINGS", None);
+            }
+            add_c_files(&mut cfg, "libgit2/src/util/win32");
+            cfg.define("STRSAFE_NO_DEPRECATE", None);
+            cfg.define("WIN32", None);
+            cfg.define("_WIN32_WINNT", Some("0x0600"));
+
+            // libgit2's build system claims that forks like mingw-w64 of MinGW
+            // still want this define to use C99 stdio functions automatically.
+            // Apparently libgit2 breaks at runtime if this isn't here? Who knows!
+            if target_env == "gnu" {
+                cfg.define("__USE_MINGW_ANSI_STDIO", "1");
+            }
+            features.extend(["GIT_THREADS_WIN32", "GIT_NSEC", "GIT_NSEC_WIN32", "GIT_IO_WSAPOLL", "GIT_QSORT_MSC"]);
+        }
+        Platform::Apple => {
+            add_c_files(&mut cfg, "libgit2/src/util/unix");
+            cfg.flag("-fvisibility=hidden");
+            features.extend([
+                "GIT_THREADS_PTHREADS",
+                "GIT_NSEC",
+                "GIT_NSEC_MTIMESPEC",
+                "GIT_IO_POLL",
+                "GIT_IO_SELECT",
+                "GIT_QSORT_BSD",
+                "GIT_I18N",
+                "GIT_I18N_ICONV",
+            ]);
+        }
+        Platform::Nocturne => {
+            // 土台の層は n_* を直に呼ぶ。待ちは網の呼出しの期限で限るので、poll と select は無い。
+            add_c_files(&mut cfg, "libgit2/src/util/nocturne");
+            cfg.flag("-fvisibility=hidden");
+            features.extend(["GIT_THREADS_NOCTURNE", "GIT_NSEC", "GIT_NSEC_MTIM", "GIT_QSORT_C11"]);
+        }
+        Platform::Unix => {
+            add_c_files(&mut cfg, "libgit2/src/util/unix");
+            cfg.flag("-fvisibility=hidden");
+            features.extend(["GIT_THREADS_PTHREADS", "GIT_IO_POLL", "GIT_IO_SELECT"]);
+            if target_os != "android" {
+                features.extend(["GIT_NSEC", "GIT_NSEC_MTIM"]);
+            }
+            if target_os == "linux" && target_env == "gnu" {
+                features.push("GIT_QSORT_GNU");
+            }
+            if target_os == "solaris" || target_os == "illumos" {
+                cfg.define("_POSIX_C_SOURCE", "200112L");
+                cfg.define("__EXTENSIONS__", None);
+            }
+        }
+    }
+
+    // HTTP の client。Nocturne では OS の HTTP の client（C ライブラリーの http.h）が TLS まで運ぶので、
+    // feature `https` を問わず transports/nocturne_http.c を使い、libgit2 の client と解析器は組まない。
+    if platform == Platform::Nocturne {
+        features.extend(["GIT_HTTPS", "GIT_HTTPS_NOCTURNE"]);
+    } else {
+        cfg.include("libgit2/deps/llhttp");
+        add_c_files(&mut cfg, "libgit2/deps/llhttp");
+        features.push("GIT_HTTPPARSER_BUILTIN");
+        if https {
+            features.push("GIT_HTTPS");
+            match platform {
+                Platform::Windows => features.push("GIT_HTTPS_WINHTTP"),
+                Platform::Apple => features.push("GIT_HTTPS_SECURETRANSPORT"),
+                _ => {
+                    features.push("GIT_HTTPS_OPENSSL");
+                    if let Some(path) = env::var_os("DEP_OPENSSL_INCLUDE") {
+                        cfg.include(path);
+                    }
+                }
+            }
+        }
     }
 
     if ssh {
         if let Some(path) = env::var_os("DEP_SSH2_INCLUDE") {
             cfg.include(path);
         }
-        features.push_str("#define GIT_SSH 1\n");
-        features.push_str("#define GIT_SSH_LIBSSH2 1\n");
-        features.push_str("#define GIT_SSH_LIBSSH2_MEMORY_CREDENTIALS 1\n");
-    }
-    if https {
-        features.push_str("#define GIT_HTTPS 1\n");
-
-        if windows {
-            features.push_str("#define GIT_WINHTTP 1\n");
-        } else if target.contains("apple") {
-            features.push_str("#define GIT_SECURE_TRANSPORT 1\n");
-        } else {
-            features.push_str("#define GIT_OPENSSL 1\n");
-            if let Some(path) = env::var_os("DEP_OPENSSL_INCLUDE") {
-                cfg.include(path);
-            }
-        }
+        features.extend(["GIT_SSH", "GIT_SSH_LIBSSH2", "GIT_SSH_LIBSSH2_MEMORY_CREDENTIALS"]);
     }
 
     // Use the CollisionDetection SHA1 implementation.
-    features.push_str("#define GIT_SHA1_COLLISIONDETECT 1\n");
     cfg.define("SHA1DC_NO_STANDARD_INCLUDES", "1");
-    cfg.define("SHA1DC_CUSTOM_INCLUDE_SHA1_C", "\"common.h\"");
-    cfg.define("SHA1DC_CUSTOM_INCLUDE_UBC_CHECK_C", "\"common.h\"");
+    cfg.define("SHA1DC_CUSTOM_INCLUDE_SHA1_C", "\"git2_util.h\"");
+    cfg.define("SHA1DC_CUSTOM_INCLUDE_UBC_CHECK_C", "\"git2_util.h\"");
+    cfg.define("SHA1DC_FORCE_ALIGNED_ACCESS", None);
     cfg.file("libgit2/src/util/hash/collisiondetect.c");
     cfg.file("libgit2/src/util/hash/sha1dc/sha1.c");
     cfg.file("libgit2/src/util/hash/sha1dc/ubc_check.c");
 
-    if https {
-        if windows {
-            features.push_str("#define GIT_SHA256_WIN32 1\n");
+    match (platform, https) {
+        (Platform::Windows, true) => {
+            features.push("GIT_SHA256_WIN32");
             cfg.file("libgit2/src/util/hash/win32.c");
-        } else if target.contains("apple") {
-            features.push_str("#define GIT_SHA256_COMMON_CRYPTO 1\n");
+        }
+        (Platform::Apple, true) => {
+            features.push("GIT_SHA256_COMMON_CRYPTO");
             cfg.file("libgit2/src/util/hash/common_crypto.c");
-        } else {
-            features.push_str("#define GIT_SHA256_OPENSSL 1\n");
+        }
+        (Platform::Unix, true) => {
+            features.push("GIT_SHA256_OPENSSL");
+            cfg.define("OPENSSL_API_COMPAT", "0x10100000L");
             cfg.file("libgit2/src/util/hash/openssl.c");
         }
-    } else {
-        features.push_str("#define GIT_SHA256_BUILTIN 1\n");
-        cfg.file("libgit2/src/util/hash/builtin.c");
-        cfg.file("libgit2/src/util/hash/rfc6234/sha224-256.c");
+        _ => {
+            features.push("GIT_SHA256_BUILTIN");
+            cfg.file("libgit2/src/util/hash/builtin.c");
+            cfg.file("libgit2/src/util/hash/rfc6234/sha224-256.c");
+        }
     }
 
     if let Some(path) = env::var_os("DEP_Z_INCLUDE") {
         cfg.include(path);
     }
 
-    if target.contains("apple") {
-        features.push_str("#define GIT_USE_ICONV 1\n");
+    let mut header = String::from("#ifndef INCLUDE_features_h__\n#define INCLUDE_features_h__\n");
+    for feature in &features {
+        header.push_str(&format!("#define {feature} 1\n"));
     }
-
-    features.push_str("#endif\n");
-    fs::write(include.join("git2_features.h"), features).unwrap();
+    header.push_str("#endif\n");
+    fs::write(include.join("git2_features.h"), header).unwrap();
 
     cfg.compile("git2");
 
     println!("cargo:root={}", dst.display());
 
-    if target.contains("windows") {
+    if platform == Platform::Windows {
         println!("cargo:rustc-link-lib=winhttp");
         println!("cargo:rustc-link-lib=rpcrt4");
         println!("cargo:rustc-link-lib=ole32");
@@ -318,7 +308,7 @@ The build is now aborting. To disable, unset the variable or use `LIBGIT2_NO_VEN
         println!("cargo:rustc-link-lib=advapi32");
     }
 
-    if target.contains("apple") {
+    if platform == Platform::Apple {
         println!("cargo:rustc-link-lib=iconv");
         println!("cargo:rustc-link-lib=framework=Security");
         println!("cargo:rustc-link-lib=framework=CoreFoundation");
