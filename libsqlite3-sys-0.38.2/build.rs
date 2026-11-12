@@ -48,6 +48,16 @@ fn android_target() -> bool {
     env::var("CARGO_CFG_TARGET_OS").is_ok_and(|v| v == "android")
 }
 
+/// Nocturne へ組むか。[`win_target`] を見る。
+#[cfg(any(
+    feature = "bundled",
+    feature = "bundled-windows",
+    feature = "bundled-sqlcipher"
+))]
+fn nocturne_target() -> bool {
+    env::var("CARGO_CFG_TARGET_OS").is_ok_and(|v| v == "nocturne")
+}
+
 /// Tells whether a given compiler will be used `compiler_name` is compared to
 /// the content of `CARGO_CFG_TARGET_ENV` (and is always lowercase)
 ///
@@ -147,9 +157,23 @@ mod build_bundled {
         println!("cargo:include={}/{lib_name}", env!("CARGO_MANIFEST_DIR"));
         println!("cargo:rerun-if-changed={lib_name}/sqlite3.c");
         println!("cargo:rerun-if-changed=sqlite3/wasm32-wasi-vfs.c");
+        println!("cargo:rerun-if-changed=sqlite3/nocturne.c");
+        let nocturne = super::nocturne_target();
+        if nocturne && cfg!(feature = "bundled-sqlcipher") {
+            panic!("Nocturne の SQLite は SQLCipher を組まない：暗号の library（OpenSSL）が無い");
+        }
         let mut cfg = cc::Build::new();
-        cfg.file(format!("{lib_name}/sqlite3.c"))
-            .flag("-DSQLITE_CORE")
+        if nocturne {
+            // VFS と mutex（sqlite3/nocturne.c）は sqlite3.c と一つの翻訳単位。Nocturne の像は名で引く
+            // 輸出を持たず、SQLite の拡張は入口を名で引くので、拡張の読み込みは組まない。
+            cfg.file("sqlite3/nocturne.c")
+                .flag("-DSQLITE_OS_OTHER=1")
+                .flag("-DSQLITE_OMIT_LOAD_EXTENSION");
+        } else {
+            cfg.file(format!("{lib_name}/sqlite3.c"))
+                .flag("-DSQLITE_ENABLE_LOAD_EXTENSION=1");
+        }
+        cfg.flag("-DSQLITE_CORE")
             .flag("-DSQLITE_DEFAULT_FOREIGN_KEYS=1")
             .flag("-DSQLITE_ENABLE_API_ARMOR")
             .flag("-DSQLITE_ENABLE_COLUMN_METADATA")
@@ -158,7 +182,6 @@ mod build_bundled {
             .flag("-DSQLITE_ENABLE_FTS3_PARENTHESIS")
             .flag("-DSQLITE_ENABLE_FTS5")
             .flag("-DSQLITE_ENABLE_JSON1")
-            .flag("-DSQLITE_ENABLE_LOAD_EXTENSION=1")
             .flag("-DSQLITE_ENABLE_MEMORY_MANAGEMENT")
             .flag("-DSQLITE_ENABLE_RTREE")
             .flag("-DSQLITE_ENABLE_STAT4")

@@ -18412,6 +18412,9 @@ SQLITE_PRIVATE int sqlite3PCacheIsDirty(PCache *pCache);
 #    define SQLITE_MUTEX_PTHREADS
 #  elif SQLITE_OS_WIN
 #    define SQLITE_MUTEX_W32
+#  elif SQLITE_OS_OTHER && defined(__nocturne__)
+     /* Nocturne の mutex は sqlite3/nocturne.c（この翻訳単位の後ろ）が C11 の mtx_t で定める */
+#    define SQLITE_MUTEX_NOCTURNE
 #  else
 #    define SQLITE_MUTEX_NOOP
 #  endif
