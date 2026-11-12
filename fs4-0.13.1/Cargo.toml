@@ -127,7 +127,11 @@ version = "3"
 version = "1"
 features = ["full"]
 
-[target."cfg(not(windows))".dependencies.rustix]
+[target.'cfg(target_os = "nocturne")'.dependencies.libc]
+version = "0.2.154"
+default-features = false
+
+[target."cfg(not(any(windows, target_os = \"nocturne\")))".dependencies.rustix]
 version = "1"
 features = ["fs"]
 

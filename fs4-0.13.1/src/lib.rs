@@ -130,6 +130,11 @@ use unix as sys;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(target_os = "nocturne")]
+mod nocturne;
+#[cfg(target_os = "nocturne")]
+use nocturne as sys;
+
 #[cfg(windows)]
 use windows as sys;
 
