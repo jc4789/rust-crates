@@ -58,6 +58,11 @@
     ),
     path = "os/web.rs"
 )]
+// Nocturne
+#[cfg_attr(
+    all(not(feature = "force-stub"), feature = "std", target_os = "nocturne"),
+    path = "os/nocturne.rs"
+)]
 // Windows
 #[cfg_attr(
     all(

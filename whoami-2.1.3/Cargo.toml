@@ -69,7 +69,7 @@ wasm-web = ["dep:web-sys"]
 name = "whoami"
 path = "src/lib.rs"
 
-[target.'cfg(all(any(target_vendor = "apple", target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "illumos", target_os = "hurd"), not(target_arch = "wasm32")))'.dependencies.libc]
+[target.'cfg(all(any(target_vendor = "apple", target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd", target_os = "illumos", target_os = "hurd", target_os = "nocturne"), not(target_arch = "wasm32")))'.dependencies.libc]
 version = "0.2.186"
 features = []
 optional = true

@@ -25,7 +25,9 @@ pub(crate) fn string_from_os(string: OsString) -> Result<String> {
         ),
     ))]
     {
-        #[cfg(not(target_os = "wasi"))]
+        #[cfg(target_os = "nocturne")]
+        use std::os::nocturne::ffi::OsStringExt;
+        #[cfg(not(any(target_os = "wasi", target_os = "nocturne")))]
         use std::os::unix::ffi::OsStringExt;
         #[cfg(target_os = "wasi")]
         use std::os::wasi::ffi::OsStringExt;
