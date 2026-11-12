@@ -73,6 +73,9 @@ libc = { version = "0.2.154", default-features = false }
 wasi = { version = "0.14", default-features = false }
 
 # wasm_js
+[target.'cfg(target_os = "nocturne")'.dependencies]
+libc = { version = "0.2.154", default-features = false }
+
 [target.'cfg(all(target_arch = "wasm32", any(target_os = "unknown", target_os = "none")))'.dependencies]
 wasm-bindgen = { version = "0.2.98", default-features = false, optional = true }
 [target.'cfg(all(target_arch = "wasm32", any(target_os = "unknown", target_os = "none"), target_feature = "atomics"))'.dependencies]
