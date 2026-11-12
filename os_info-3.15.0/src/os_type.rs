@@ -87,6 +87,8 @@ pub enum Type {
     NetBSD,
     /// NixOS (<https://en.wikipedia.org/wiki/NixOS>).
     NixOS,
+    /// Nocturne：UNIX でも POSIX でも Windows でもない、自前の ABI の OS。
+    Nocturne,
     /// Nobara (<https://nobaraproject.org/>).
     Nobara,
     /// OpenBSD (<https://en.wikipedia.org/wiki/OpenBSD>).

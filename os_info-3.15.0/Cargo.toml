@@ -95,6 +95,9 @@ features = [
     "NSString",
 ]
 
+[target.'cfg(target_os = "nocturne")'.dependencies.libc]
+version = "0.2"
+
 [target."cfg(windows)".dependencies.windows-sys]
 version = "0.61"
 features = [

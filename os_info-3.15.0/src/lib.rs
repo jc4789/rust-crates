@@ -70,6 +70,10 @@ mod imp;
 #[path = "windows/mod.rs"]
 mod imp;
 
+#[cfg(target_os = "nocturne")]
+#[path = "nocturne/mod.rs"]
+mod imp;
+
 #[cfg(not(any(
     target_os = "aix",
     target_os = "android",
@@ -86,6 +90,7 @@ mod imp;
     target_os = "redox",
     target_os = "windows",
     target_os = "hurd",
+    target_os = "nocturne",
 )))]
 #[path = "unknown/mod.rs"]
 mod imp;
@@ -101,7 +106,7 @@ mod imp;
 mod architecture;
 mod bitness;
 mod info;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "nocturne")))]
 mod matcher;
 mod os_type;
 #[cfg(any(
