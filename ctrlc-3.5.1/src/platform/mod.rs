@@ -13,8 +13,14 @@ mod unix;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(target_os = "nocturne")]
+mod nocturne;
+
 #[cfg(unix)]
 pub use self::unix::*;
 
 #[cfg(windows)]
 pub use self::windows::*;
+
+#[cfg(target_os = "nocturne")]
+pub use self::nocturne::*;
