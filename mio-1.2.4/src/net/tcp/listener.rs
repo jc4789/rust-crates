@@ -9,6 +9,8 @@ use std::os::hermit::io::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, Owned
 use std::os::windows::io::{
     AsRawSocket, AsSocket, BorrowedSocket, FromRawSocket, IntoRawSocket, OwnedSocket, RawSocket,
 };
+#[cfg(target_os = "nocturne")]
+use std::os::nocturne::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, IntoRawHandle, OwnedHandle, RawHandle};
 use std::{fmt, io};
 
 use crate::io_source::IoSource;
@@ -19,7 +21,7 @@ use crate::net::TcpStream;
     all(target_os = "wasi", not(target_env = "p1"))
 ))]
 use crate::sys::tcp::set_reuseaddr;
-#[cfg(not(all(target_os = "wasi", target_env = "p1")))]
+#[cfg(not(any(all(target_os = "wasi", target_env = "p1"), target_os = "nocturne")))]
 use crate::sys::tcp::{bind, listen, new_for_addr};
 use crate::{event, sys, Interest, Registry, Token};
 
@@ -63,7 +65,12 @@ impl TcpListener {
     /// 2. Set the `SO_REUSEADDR` option on the socket on Unix.
     /// 3. Bind the socket to the specified address.
     /// 4. Calls `listen` on the socket to prepare it to receive new connections.
-    #[cfg(not(all(target_os = "wasi", target_env = "p1")))]
+    #[cfg(target_os = "nocturne")]
+    pub fn bind(addr: SocketAddr) -> io::Result<TcpListener> {
+        crate::sys::tcp::listen(addr).map(TcpListener::from_std)
+    }
+
+    #[cfg(not(any(all(target_os = "wasi", target_env = "p1"), target_os = "nocturne")))]
     pub fn bind(addr: SocketAddr) -> io::Result<TcpListener> {
         let socket = new_for_addr(addr)?;
         #[cfg(any(unix, target_os = "hermit", target_os = "wasi"))]
@@ -291,6 +298,7 @@ impl From<OwnedSocket> for TcpListener {
     }
 }
 
+#[cfg(not(target_os = "nocturne"))]
 impl From<TcpListener> for net::TcpListener {
     fn from(listener: TcpListener) -> Self {
         // Safety: This is safe since we are extracting the raw fd from a well-constructed
@@ -306,5 +314,59 @@ impl From<TcpListener> for net::TcpListener {
                 net::TcpListener::from_raw_socket(listener.into_raw_socket())
             }
         }
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+impl AsRawHandle for TcpListener {
+    fn as_raw_handle(&self) -> RawHandle {
+        self.inner.as_raw_handle()
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+impl AsHandle for TcpListener {
+    fn as_handle(&self) -> BorrowedHandle<'_> {
+        self.inner.as_handle()
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+impl FromRawHandle for TcpListener {
+    unsafe fn from_raw_handle(handle: RawHandle) -> TcpListener {
+        TcpListener::from(unsafe { OwnedHandle::from_raw_handle(handle) })
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+impl IntoRawHandle for TcpListener {
+    fn into_raw_handle(self) -> RawHandle {
+        self.inner.into_inner().into_raw_handle()
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+impl From<TcpListener> for OwnedHandle {
+    fn from(socket: TcpListener) -> OwnedHandle {
+        socket.inner.into_inner().into()
+    }
+}
+
+/// 待ち方はハンドルでなく std の値のものなので、ハンドルから作る値はここで待たない形にする。
+#[cfg(target_os = "nocturne")]
+impl From<OwnedHandle> for TcpListener {
+    fn from(handle: OwnedHandle) -> TcpListener {
+        let socket = net::TcpListener::from(handle);
+        socket
+            .set_nonblocking(true)
+            .expect("Nocturne の std の set_nonblocking は値に置くだけで失敗しない");
+        TcpListener::from_std(socket)
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+impl From<TcpListener> for net::TcpListener {
+    fn from(socket: TcpListener) -> Self {
+        socket.inner.into_inner()
     }
 }

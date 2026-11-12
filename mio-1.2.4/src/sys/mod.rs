@@ -67,6 +67,13 @@ cfg_os_poll! {
     pub use self::windows::*;
 }
 
+#[cfg(target_os = "nocturne")]
+cfg_os_poll! {
+    mod nocturne;
+    #[allow(unused_imports)]
+    pub use self::nocturne::*;
+}
+
 #[cfg(all(target_os = "wasi", target_env = "p1"))]
 cfg_os_poll! {
     mod wasip1;

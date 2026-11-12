@@ -43,6 +43,10 @@
 #[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
 compile_error!("This wasm target is unsupported by mio. If using Tokio, disable the net feature.");
 
+// Nocturne の網のハンドルは待ち行列（`os-poll`）に載せて使うもので、それ無しで組む道は無い。
+#[cfg(all(target_os = "nocturne", feature = "net", not(feature = "os-poll")))]
+compile_error!("Nocturne の mio の網（net）は os-poll と組む");
+
 // macros used internally
 #[macro_use]
 mod macros;
@@ -102,6 +106,13 @@ pub mod wasi {
     //! WASI-only extensions.
 
     pub use crate::sys::SourceFd;
+}
+
+/// Nocturne だけの口：どの種類のハンドルでも `Poll` に載せる。
+#[cfg(all(target_os = "nocturne", feature = "os-ext"))]
+#[cfg_attr(docsrs, doc(cfg(all(target_os = "nocturne", feature = "os-ext"))))]
+pub mod nocturne {
+    pub use crate::sys::HandleSource;
 }
 
 #[cfg(all(windows, feature = "os-ext"))]

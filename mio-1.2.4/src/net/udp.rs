@@ -18,6 +18,8 @@ use std::os::hermit::io::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, Owned
 use std::os::windows::io::{
     AsRawSocket, AsSocket, BorrowedSocket, FromRawSocket, IntoRawSocket, OwnedSocket, RawSocket,
 };
+#[cfg(target_os = "nocturne")]
+use std::os::nocturne::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, IntoRawHandle, OwnedHandle, RawHandle};
 use std::{fmt, io, net};
 
 use crate::io_source::IoSource;
@@ -761,6 +763,7 @@ impl From<OwnedSocket> for UdpSocket {
     }
 }
 
+#[cfg(not(target_os = "nocturne"))]
 impl From<UdpSocket> for net::UdpSocket {
     fn from(socket: UdpSocket) -> Self {
         // Safety: This is safe since we are extracting the raw fd from a well-constructed
@@ -776,5 +779,59 @@ impl From<UdpSocket> for net::UdpSocket {
                 net::UdpSocket::from_raw_socket(socket.into_raw_socket())
             }
         }
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+impl AsRawHandle for UdpSocket {
+    fn as_raw_handle(&self) -> RawHandle {
+        self.inner.as_raw_handle()
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+impl AsHandle for UdpSocket {
+    fn as_handle(&self) -> BorrowedHandle<'_> {
+        self.inner.as_handle()
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+impl FromRawHandle for UdpSocket {
+    unsafe fn from_raw_handle(handle: RawHandle) -> UdpSocket {
+        UdpSocket::from(unsafe { OwnedHandle::from_raw_handle(handle) })
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+impl IntoRawHandle for UdpSocket {
+    fn into_raw_handle(self) -> RawHandle {
+        self.inner.into_inner().into_raw_handle()
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+impl From<UdpSocket> for OwnedHandle {
+    fn from(socket: UdpSocket) -> OwnedHandle {
+        socket.inner.into_inner().into()
+    }
+}
+
+/// 待ち方はハンドルでなく std の値のものなので、ハンドルから作る値はここで待たない形にする。
+#[cfg(target_os = "nocturne")]
+impl From<OwnedHandle> for UdpSocket {
+    fn from(handle: OwnedHandle) -> UdpSocket {
+        let socket = net::UdpSocket::from(handle);
+        socket
+            .set_nonblocking(true)
+            .expect("Nocturne の std の set_nonblocking は値に置くだけで失敗しない");
+        UdpSocket::from_std(socket)
+    }
+}
+
+#[cfg(target_os = "nocturne")]
+impl From<UdpSocket> for net::UdpSocket {
+    fn from(socket: UdpSocket) -> Self {
+        socket.inner.into_inner()
     }
 }
