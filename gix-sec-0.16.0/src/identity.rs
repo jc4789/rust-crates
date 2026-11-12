@@ -27,7 +27,30 @@ mod impl_ {
     }
 }
 
-#[cfg(all(not(windows), not(target_os = "wasi")))]
+/// Nocturne：C: の項目は持ち主の利用者の番号を持ち（std の `MetadataExt::owner`）、プロセスの身元は
+/// `n_identity_self`（Nocturne の docs/nocturne-native-abi.md §3、§13）。リンクは無い。
+#[cfg(target_os = "nocturne")]
+mod impl_ {
+    use std::os::nocturne::fs::MetadataExt;
+    use std::path::Path;
+
+    pub fn is_path_owned_by_current_user(path: &Path) -> std::io::Result<bool> {
+        let owner = std::fs::metadata(path)?.owner();
+        let mut me = std::mem::MaybeUninit::<libc::n_identity>::uninit();
+        // SAFETY: n_identity_self は成功すれば身元を全部書く。
+        #[expect(unsafe_code)]
+        let r = unsafe { libc::n_identity_self(me.as_mut_ptr()) };
+        if r < 0 {
+            return Err(std::io::Error::from_raw_os_error(-r as i32));
+        }
+        // SAFETY: 上で書かれた。
+        #[expect(unsafe_code)]
+        let me = unsafe { me.assume_init() };
+        Ok(owner == me.user)
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "wasi"), not(target_os = "nocturne")))]
 mod impl_ {
     use std::path::Path;
 
