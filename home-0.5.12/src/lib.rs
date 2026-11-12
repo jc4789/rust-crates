@@ -69,7 +69,8 @@ pub fn home_dir() -> Option<PathBuf> {
 #[cfg(windows)]
 use windows::home_dir_inner;
 
-#[cfg(unix)]
+// Nocturne：std の home_dir は利用者のフォルダー（サービス accounts が答える C:\Users\<名前>）。
+#[cfg(any(unix, target_os = "nocturne"))]
 fn home_dir_inner() -> Option<PathBuf> {
     #[allow(deprecated)]
     std::env::home_dir()
