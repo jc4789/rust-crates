@@ -42,6 +42,7 @@ pub mod interpolate {
         #[cfg(not(any(
             target_os = "android",
             target_os = "windows",
+            target_os = "nocturne",
             all(target_family = "wasm", not(target_os = "emscripten"))
         )))]
         {
@@ -60,6 +61,31 @@ pub mod interpolate {
                 let cstr = unsafe { std::ffi::CStr::from_ptr((*pwd).pw_dir) };
                 Some(std::ffi::OsStr::from_bytes(cstr.to_bytes()).into())
             }
+        }
+        // Nocturne：利用者の台帳（サービス accounts）から名で引き、その利用者のフォルダーを返す。
+        #[cfg(target_os = "nocturne")]
+        {
+            let mut accounts: *mut libc::n_account = std::ptr::null_mut();
+            // SAFETY: 成功なら accounts は返した数の記録の新しい配列で、free で返す。
+            #[expect(unsafe_code)]
+            let count = unsafe { libc::n_accounts_list(&mut accounts) };
+            if count < 0 || accounts.is_null() {
+                return None;
+            }
+            // SAFETY: 上の配列。名とフォルダーは NUL で終わる。
+            #[expect(unsafe_code)]
+            let folder = unsafe {
+                use std::ffi::{CStr, OsStr};
+                use std::os::nocturne::ffi::OsStrExt;
+                let list = std::slice::from_raw_parts(accounts, count as usize);
+                let found = list
+                    .iter()
+                    .find(|a| CStr::from_ptr(a.name.as_ptr()).to_bytes() == name.as_bytes())
+                    .map(|a| PathBuf::from(OsStr::from_bytes(CStr::from_ptr(a.folder.as_ptr()).to_bytes())));
+                libc::free(accounts.cast());
+                found
+            };
+            folder
         }
         #[cfg(any(
             target_os = "android",
