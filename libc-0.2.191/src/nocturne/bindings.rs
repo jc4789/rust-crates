@@ -68,7 +68,7 @@ pub const N_ERR_PROTOCOL: u32 = 33;
 pub const N_ERR_WRONG_GENERATION: u32 = 34;
 pub const N_RESULT_CODES: u32 = 35;
 pub const N_ENTRY_SLOT_BYTES: u32 = 16;
-pub const N_ABI_GENERATION: u32 = 16;
+pub const N_ABI_GENERATION: u32 = 17;
 pub const N_KIND_DOCUMENT: u32 = 1;
 pub const N_KIND_FOLDER: u32 = 2;
 pub const N_KIND_CHANNEL: u32 = 3;
@@ -138,6 +138,9 @@ pub const N_NS_PER_US: u64 = 1000;
 pub const N_NS_PER_MS: u64 = 1000000;
 pub const N_NS_PER_S: u64 = 1000000000;
 pub const N_CLOCK_NEVER: u64 = 18446744073709551615;
+pub const N_RTC_ZONE_MIN: i32 = -1440;
+pub const N_RTC_ZONE_MAX: u32 = 1440;
+pub const N_RTC_ZONE_UNSPECIFIED: u32 = 2047;
 pub const N_SCHEDULE_FAIR: u32 = 0;
 pub const N_SCHEDULE_DEADLINE: u32 = 1;
 pub const N_SCHEDULE_WEIGHT_DEFAULT: u32 = 1024;
@@ -157,6 +160,8 @@ pub const N_HAL_POWER_RESUME: u32 = 2;
 pub const N_HAL_POWER_TO_SLEEP: u32 = 16;
 pub const N_HAL_POWER_TO_IMAGE: u32 = 32;
 pub const N_HAL_POWER_TO_OFF: u32 = 48;
+pub const N_DEVICE_CALL_IN_MAX: u32 = 65536;
+pub const N_DEVICE_CALL_OUT_MAX: u32 = 1048576;
 pub const N_DMA_CONTIGUOUS: u32 = 1;
 pub const N_DMA_32BIT: u32 = 2;
 pub const N_CACHE_DEFAULT: u32 = 0;
@@ -174,6 +179,7 @@ pub const N_ACPI_PARENT: u32 = 4294967294;
 pub const N_ACPI_ARGS_MAX: u32 = 7;
 pub const N_ACPI_DATA_MAX: u32 = 65536;
 pub const N_ACPI_OUT_MAX: u32 = 1048576;
+pub const N_DITHER_BAYER_4X4: u64 = 6737263767405240960;
 pub const N_DISPLAY_MODE_PREFERRED: u32 = 1;
 pub const N_DISPLAY_MODE_NATIVE: u32 = 2;
 pub const N_DISPLAY_MODE_VRR: u32 = 4;
@@ -183,6 +189,8 @@ pub const N_DISPLAY_STATE_CONNECTED: u32 = 1;
 pub const N_DISPLAY_STATE_ON: u32 = 2;
 pub const N_DISPLAY_STATE_PRIMARY: u32 = 4;
 pub const N_DISPLAY_STATE_BACKLIGHT: u32 = 8;
+pub const N_DISPLAY_STATE_DITHERABLE: u32 = 16;
+pub const N_DISPLAY_STATE_DEEP: u32 = 32;
 pub const N_DISPLAY_BRIGHTNESS_MAX: u32 = 1000;
 pub const N_ARRANGE_PLACED: u32 = 1;
 pub const N_ARRANGE_PRIMARY: u32 = 2;
@@ -224,11 +232,12 @@ pub const N_NET_ADAPTER_RA_OTHER: u32 = 32;
 pub const N_NET_CONFIG_IPV6: u32 = 1;
 pub const N_NET_CONFIG_SLAAC: u32 = 2;
 pub const N_NET_CONFIG_TEMPORARY: u32 = 4;
+pub const N_NET_CONFIG_DEFAULT: u32 = 7;
 pub const N_NET_UDP_GROUP: u32 = 1;
 pub const N_NET_RING_ALIGN: u32 = 8;
 pub const N_TCP_KEEPALIVE_START_IDLE: u64 = 7200000000000;
-pub const N_TCP_KEEPALIVE_START_INTERVAL: u64 = 75000000000;
-pub const N_TCP_KEEPALIVE_START_PROBES: u32 = 9;
+pub const N_TCP_KEEPALIVE_START_INTERVAL: u64 = 0;
+pub const N_TCP_KEEPALIVE_START_PROBES: u32 = 0;
 pub const N_TCP_GIVE_UP_START: u64 = 100000000000;
 pub const N_NET_SOURCE_PUBLIC: u32 = 1;
 pub const N_NET_TCP_MORE: u32 = 1;
@@ -253,6 +262,7 @@ pub const N_NET_FILTER_PROMISCUOUS: u32 = 1;
 pub const N_NET_FILTER_ALL_MULTICAST: u32 = 2;
 pub const N_NET_FILTER_BROADCAST: u32 = 4;
 pub const N_AUDIO_PORT_DEVICE_WALKS: u32 = 1;
+pub const N_AUDIO_PORT_SLOW_RESTART: u32 = 2;
 pub const N_AUDIO_SERVICE: &[u8; 6] = b"audio\0";
 pub const N_AUDIO_CAPTURE_WAIT: u32 = 1;
 pub const N_AUDIO_CLOCK_DEVICE: u32 = 1;
@@ -261,17 +271,29 @@ pub const N_AUDIO_CLOCK_REMOTE: u32 = 4;
 pub const N_AUDIO_WAIT: u32 = 1;
 pub const N_INPUT_SPEED_LOWEST: i32 = -2;
 pub const N_INPUT_SPEED_HIGHEST: u32 = 2;
-pub const N_INPUT_MS_LOWEST: u32 = 1;
+pub const N_INPUT_REPEAT_DELAY_LOWEST_MS: u32 = 250;
+pub const N_INPUT_REPEAT_DELAY_HIGHEST_MS: u32 = 1000;
+pub const N_INPUT_REPEAT_DELAY_STEP_MS: u32 = 250;
+pub const N_INPUT_REPEAT_INTERVAL_LOWEST_MS: u32 = 4;
+pub const N_INPUT_REPEAT_INTERVAL_HIGHEST_MS: u32 = 1020;
+pub const N_INPUT_REPEAT_INTERVAL_STEP_MS: u32 = 4;
+pub const N_INPUT_DOUBLE_CLICK_LOWEST_MS: u32 = 200;
+pub const N_INPUT_DOUBLE_CLICK_HIGHEST_MS: u32 = 900;
+pub const N_INPUT_DOUBLE_CLICK_STEP_MS: u32 = 50;
 pub const N_COOLING_LIMIT_LOWEST: u32 = 1;
 pub const N_COOLING_LIMIT_HIGHEST: u32 = 5;
 pub const N_SETTING_ENUM: u32 = 16;
 pub const N_SETTING_STRING: u32 = 17;
 pub const N_SETTING_NET_FIXED: u32 = 18;
+pub const N_SETTING_AUTO_INT: u32 = 19;
 pub const N_SETTING_LIST: u32 = 1;
 pub const N_SETTING_AT_START: u32 = 2;
 pub const N_SETTING_RECORDS: u32 = 4;
+pub const N_SETTING_UNAVAILABLE: u32 = 8;
+pub const N_SETTING_CHOICES_MAX: u32 = 16;
 pub const N_SETTING_NAME_MAX: u32 = 48;
 pub const N_BOOT_RECORD_MAGIC: u32 = 1413634638;
+pub const N_BOOT_RECORD_FORMAT: u32 = 2;
 pub const N_BOOT_RECORD_SLOT: u32 = 4096;
 pub const N_BOOT_RECORD_BYTES: u32 = 8192;
 pub const N_HOST_LABEL_MAX: u32 = 63;
@@ -282,7 +304,8 @@ pub const N_SETTING_OPTIONS_MAX: u32 = 256;
 pub const N_SETTING_TEXT_MAX: u32 = 128;
 pub const N_SETTING_VALUE_MAX: u32 = 65536;
 pub const N_SETTING_DECL_SECRET: u32 = 1;
-pub const N_SETTING_DECL_CUSTOM: u32 = 2;
+pub const N_SETTING_DECL_UNAVAILABLE: u32 = 4;
+pub const N_SETTING_DECL_READ_ONLY: u32 = 8;
 pub const N_SETTING_ANY: u32 = 4294967295;
 pub const N_SETTINGS_SERVICE: &[u8; 9] = b"settings\0";
 pub const N_SETTINGS_MESSAGE_MAX: u64 = 131128;
@@ -297,6 +320,9 @@ pub const N_HAL_LINK_DEVICE_STARTS: u32 = 2;
 pub const N_HAL_GPIO_INTERRUPT: u32 = 4;
 pub const N_HAL_GPIO_EDGE: u32 = 8;
 pub const N_HAL_GPIO_WAKE: u32 = 16;
+pub const N_HAL_REACH_PHYSICAL: u32 = 1;
+pub const N_HAL_REACH_GUESTS: u32 = 2;
+pub const N_HAL_REACH_UNCONFIRMED: u32 = 4;
 pub const N_HAL_CPU_ANY: u32 = 4294967295;
 pub const N_HAL_PEER_READ: u32 = 1;
 pub const N_HAL_PEER_WRITE: u32 = 2;
@@ -313,7 +339,6 @@ pub const N_PROP_PCI_VIRTUAL: u32 = 1885563144;
 pub const N_PCI_CALL_INFO: u32 = 1;
 pub const N_PCI_CALL_CONFIG_READ: u32 = 2;
 pub const N_PCI_CALL_CONFIG_WRITE: u32 = 3;
-pub const N_PCI_ISOLATED: u32 = 1;
 pub const N_PCI_NEEDS_RECOVERY: u32 = 2;
 pub const N_PCI_HAS_UPSTREAM: u32 = 4;
 pub const N_PCI_BAR_MEMORY: u32 = 1;
@@ -929,16 +954,17 @@ pub const N_CAP_ROOT: n_cap = 0;
 pub const N_CAP_SERVICE_ROOT: n_cap = 1;
 pub const N_CAP_IDENTITY_GRANT: n_cap = 2;
 pub const N_CAP_HAL_CLAIM: n_cap = 3;
-pub const N_CAP_POWER: n_cap = 4;
-pub const N_CAP_SCREEN_READ: n_cap = 5;
-pub const N_CAP_SETTINGS_APPLY: n_cap = 6;
-pub const N_CAP_STORE_PRIVATE: n_cap = 7;
-pub const N_CAP_SHELL: n_cap = 8;
-pub const N_CAP_NETWORK: n_cap = 9;
-pub const N_CAP_CLOCK: n_cap = 10;
-pub const N_CAP_DISPLAY: n_cap = 11;
-pub const N_CAP_AUDIO_DEVICE: n_cap = 12;
-pub const N_CAP_COUNT: n_cap = 13;
+pub const N_CAP_HAL_CLAIM_UNISOLATED: n_cap = 4;
+pub const N_CAP_POWER: n_cap = 5;
+pub const N_CAP_SCREEN_READ: n_cap = 6;
+pub const N_CAP_SETTINGS_APPLY: n_cap = 7;
+pub const N_CAP_STORE_PRIVATE: n_cap = 8;
+pub const N_CAP_SHELL: n_cap = 9;
+pub const N_CAP_NETWORK: n_cap = 10;
+pub const N_CAP_CLOCK: n_cap = 11;
+pub const N_CAP_DISPLAY: n_cap = 12;
+pub const N_CAP_AUDIO_DEVICE: n_cap = 13;
+pub const N_CAP_COUNT: n_cap = 14;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_image {
@@ -1286,6 +1312,18 @@ impl Default for n_acpi_value {
 const _: () = ::core::assert!(::core::mem::size_of::<n_acpi_value>() == 16 && ::core::mem::align_of::<n_acpi_value>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct n_hal_acpi_notify {
+    pub value: u64,
+    pub lost: u64,
+}
+impl Default for n_hal_acpi_notify {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_hal_acpi_notify>() == 16 && ::core::mem::align_of::<n_hal_acpi_notify>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct n_device_call {
     pub op: u32,
     pub reserved: u32,
@@ -1554,6 +1592,9 @@ pub const N_DISPLAY_ENCODING_DEVICE: n_display_encoding = 0;
 pub const N_DISPLAY_ENCODING_RGB: n_display_encoding = 1;
 pub const N_DISPLAY_ENCODING_YCBCR420: n_display_encoding = 2;
 pub const N_DISPLAY_ENCODING_DSC: n_display_encoding = 3;
+pub type n_display_range = crate::c_uint;
+pub const N_DISPLAY_RANGE_FULL: n_display_range = 0;
+pub const N_DISPLAY_RANGE_LIMITED: n_display_range = 1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_win_pointer {
@@ -1721,6 +1762,8 @@ pub struct n_display_commit {
     pub transfer: u32,
     pub primaries: u32,
     pub vrr: u32,
+    pub range: u32,
+    pub range_signaled: u32,
     pub timing: n_display_timing,
     pub hdr: n_hdr_metadata,
     pub plane_count: u32,
@@ -1731,7 +1774,7 @@ impl Default for n_display_commit {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_display_commit>() == 112 && ::core::mem::align_of::<n_display_commit>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_display_commit>() == 120 && ::core::mem::align_of::<n_display_commit>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_display_buffer {
@@ -1774,7 +1817,7 @@ impl Default for n_display_request {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_display_request>() == 128 && ::core::mem::align_of::<n_display_request>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_display_request>() == 136 && ::core::mem::align_of::<n_display_request>() == 8);
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub union n_display_request_anon1 {
@@ -2139,6 +2182,23 @@ pub type n_audio_jack = crate::c_uint;
 pub const N_AUDIO_JACK_NONE: n_audio_jack = 0;
 pub const N_AUDIO_JACK_EMPTY: n_audio_jack = 1;
 pub const N_AUDIO_JACK_PLUGGED: n_audio_jack = 2;
+pub type n_audio_connectivity = crate::c_uint;
+pub const N_AUDIO_JACK: n_audio_connectivity = 0;
+pub const N_AUDIO_FIXED: n_audio_connectivity = 1;
+pub const N_AUDIO_JACK_AND_FIXED: n_audio_connectivity = 2;
+pub type n_audio_color = crate::c_uint;
+pub const N_AUDIO_COLOR_UNKNOWN: n_audio_color = 0;
+pub const N_AUDIO_COLOR_BLACK: n_audio_color = 1;
+pub const N_AUDIO_COLOR_GREY: n_audio_color = 2;
+pub const N_AUDIO_COLOR_BLUE: n_audio_color = 3;
+pub const N_AUDIO_COLOR_GREEN: n_audio_color = 4;
+pub const N_AUDIO_COLOR_RED: n_audio_color = 5;
+pub const N_AUDIO_COLOR_ORANGE: n_audio_color = 6;
+pub const N_AUDIO_COLOR_YELLOW: n_audio_color = 7;
+pub const N_AUDIO_COLOR_PURPLE: n_audio_color = 8;
+pub const N_AUDIO_COLOR_PINK: n_audio_color = 9;
+pub const N_AUDIO_COLOR_WHITE: n_audio_color = 10;
+pub const N_AUDIO_COLOR_OTHER: n_audio_color = 11;
 pub type n_audio_place = crate::c_uint;
 pub const N_AUDIO_PLACE_UNKNOWN: n_audio_place = 0;
 pub const N_AUDIO_PLACE_REAR: n_audio_place = 1;
@@ -2224,7 +2284,7 @@ pub struct n_audio_port_spec {
     pub place: u32,
     pub jack: u32,
     pub connector: u32,
-    pub group: u32,
+    pub connectivity: u32,
     pub flags: u32,
     pub rate_count: u32,
     pub size_count: u32,
@@ -2241,7 +2301,7 @@ pub struct n_audio_port_spec {
     pub key: *const crate::c_char,
     pub peer: *const crate::c_char,
     pub peer_bytes: u32,
-    pub reserved: u32,
+    pub color: u32,
 }
 impl Default for n_audio_port_spec {
     fn default() -> Self {
@@ -2297,6 +2357,12 @@ pub struct n_audio_port_state {
     pub connector: u32,
     pub peer: *const crate::c_char,
     pub peer_bytes: u32,
+    pub rate_count: u32,
+    pub rates: *const u32,
+    pub sizes: *const n_audio_size,
+    pub size_count: u32,
+    pub channels_low: u32,
+    pub channels_high: u32,
     pub reserved: u32,
 }
 impl Default for n_audio_port_state {
@@ -2304,7 +2370,7 @@ impl Default for n_audio_port_state {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_audio_port_state>() == 32 && ::core::mem::align_of::<n_audio_port_state>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_audio_port_state>() == 64 && ::core::mem::align_of::<n_audio_port_state>() == 8);
 pub type n_audio_sample = crate::c_uint;
 pub const N_AUDIO_S16: n_audio_sample = 0;
 pub const N_AUDIO_S32: n_audio_sample = 1;
@@ -2419,9 +2485,8 @@ pub type n_boot_key = crate::c_uint;
 pub const N_BOOT_IOMMU: n_boot_key = 0;
 pub const N_BOOT_SMP: n_boot_key = 1;
 pub const N_BOOT_RESUME: n_boot_key = 2;
-pub const N_BOOT_UNISOLATED_DRIVERS: n_boot_key = 3;
-pub const N_BOOT_PROFILE: n_boot_key = 4;
-pub const N_BOOT_KEY_COUNT: n_boot_key = 5;
+pub const N_BOOT_PROFILE: n_boot_key = 3;
+pub const N_BOOT_KEY_COUNT: n_boot_key = 4;
 pub type n_audio_key = crate::c_uint;
 pub const N_AUDIO_VOLUME: n_audio_key = 0;
 pub const N_AUDIO_MUTED: n_audio_key = 1;
@@ -2452,19 +2517,16 @@ pub const N_INPUT_TOUCHPAD_NATURAL: n_input_key = 10;
 pub const N_INPUT_TOUCHPAD_SPEED: n_input_key = 11;
 pub const N_INPUT_KEY_COUNT: n_input_key = 12;
 pub type n_power_key = crate::c_uint;
-pub const N_POWER_PERFORMANCE_PREFERENCE: n_power_key = 0;
-pub const N_POWER_COOLING_MODE: n_power_key = 1;
-pub const N_POWER_COOLING_ACOUSTIC: n_power_key = 2;
-pub const N_POWER_COOLING_POWER: n_power_key = 3;
-pub const N_POWER_KEY_COUNT: n_power_key = 4;
+pub const N_POWER_COOLING_MODE: n_power_key = 0;
+pub const N_POWER_COOLING_ACOUSTIC: n_power_key = 1;
+pub const N_POWER_COOLING_POWER: n_power_key = 2;
+pub const N_POWER_KEY_COUNT: n_power_key = 3;
 pub type n_cooling_mode = crate::c_uint;
 pub const N_COOLING_ACTIVE: n_cooling_mode = 0;
 pub const N_COOLING_PASSIVE: n_cooling_mode = 1;
 pub const N_COOLING_MODE_COUNT: n_cooling_mode = 2;
 pub type n_network_key = crate::c_uint;
-pub const N_NETWORK_TCP_RX_BYTES: n_network_key = 0;
-pub const N_NETWORK_TCP_TX_BYTES: n_network_key = 1;
-pub const N_NETWORK_KEY_COUNT: n_network_key = 2;
+pub const N_NETWORK_KEY_COUNT: n_network_key = 0;
 pub type n_time_key = crate::c_uint;
 pub const N_TIME_KEY_COUNT: n_time_key = 0;
 pub type n_setting_type = crate::c_uint;
@@ -2475,11 +2537,19 @@ pub const N_SETTING_MONITOR_MODE: n_setting_type = 3;
 pub const N_SETTING_MONITOR_PLACE: n_setting_type = 4;
 pub const N_SETTING_DEVICE: n_setting_type = 5;
 pub const N_SETTING_INPUT_DEVICE: n_setting_type = 6;
+pub type n_setting_unit = crate::c_uint;
+pub const N_UNIT_LEVEL: n_setting_unit = 0;
+pub const N_UNIT_MILLISECONDS: n_setting_unit = 1;
+pub const N_UNIT_MINUTES: n_setting_unit = 2;
+pub const N_UNIT_PERCENT: n_setting_unit = 3;
+pub const N_UNIT_UTC_OFFSET_MINUTES: n_setting_unit = 4;
+pub const N_UNIT_PORT: n_setting_unit = 5;
 pub type n_setting_scope = crate::c_uint;
 pub const N_SCOPE_MACHINE: n_setting_scope = 0;
 pub const N_SCOPE_USER: n_setting_scope = 1;
 pub const N_SCOPE_DEVICE: n_setting_scope = 2;
 pub const N_SCOPE_PROGRAM: n_setting_scope = 3;
+pub const N_SCOPE_USER_DEVICE: n_setting_scope = 4;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_setting_desc {
@@ -2493,31 +2563,36 @@ pub struct n_setting_desc {
     pub high: i64,
     pub fallback: i64,
     pub name: [crate::c_char; 48],
+    pub unit: u32,
+    pub step: i32,
+    pub choice_count: u32,
+    pub choices: [i32; 16],
 }
 impl Default for n_setting_desc {
     fn default() -> Self {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_setting_desc>() == 96 && ::core::mem::align_of::<n_setting_desc>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_setting_desc>() == 176 && ::core::mem::align_of::<n_setting_desc>() == 8);
 pub type n_private_region = crate::c_uint;
 pub const N_REGION_SETTINGS: n_private_region = 1;
 pub const N_REGION_USERS: n_private_region = 2;
 pub const N_REGION_SECRETS: n_private_region = 3;
 pub const N_REGION_PROGRAMS: n_private_region = 4;
 pub const N_REGION_NETWORK: n_private_region = 5;
+pub const N_REGION_TIME: n_private_region = 6;
 pub const N_REGION_FIRST_FREE: n_private_region = 16;
 pub type n_time_setting_key = crate::c_uint;
 pub const N_TIME_ZONE_MINUTES: n_time_setting_key = 0;
 pub const N_TIME_SYNC: n_time_setting_key = 1;
 pub const N_TIME_SERVER: n_time_setting_key = 2;
 pub type n_network_setting_key = crate::c_uint;
-pub const N_NETWORK_DNS_SERVER: n_network_setting_key = 2;
-pub const N_NETWORK_FIXED_IPV4: n_network_setting_key = 3;
-pub const N_NETWORK_FIXED_IPV6: n_network_setting_key = 4;
-pub const N_NETWORK_PROXY_HOST: n_network_setting_key = 5;
-pub const N_NETWORK_PROXY_PORT: n_network_setting_key = 6;
-pub const N_NETWORK_MACHINE_NAME: n_network_setting_key = 7;
+pub const N_NETWORK_DNS_SERVER: n_network_setting_key = 0;
+pub const N_NETWORK_FIXED_IPV4: n_network_setting_key = 1;
+pub const N_NETWORK_FIXED_IPV6: n_network_setting_key = 2;
+pub const N_NETWORK_PROXY_HOST: n_network_setting_key = 3;
+pub const N_NETWORK_PROXY_PORT: n_network_setting_key = 4;
+pub const N_NETWORK_MACHINE_NAME: n_network_setting_key = 5;
 pub type n_language_setting_key = crate::c_uint;
 pub const N_LANGUAGE_UI: n_language_setting_key = 0;
 pub const N_LANGUAGE_REGION: n_language_setting_key = 1;
@@ -2574,6 +2649,10 @@ pub struct n_setting_decl {
     pub fallback: i64,
     pub fallback_text: [crate::c_char; 128],
     pub name: [crate::c_char; 48],
+    pub unit: u32,
+    pub step: i32,
+    pub choice_count: u32,
+    pub choices: [i32; 16],
     pub label: [crate::c_char; 64],
     pub about: [crate::c_char; 160],
     pub options: [crate::c_char; 256],
@@ -2583,7 +2662,7 @@ impl Default for n_setting_decl {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_setting_decl>() == 696 && ::core::mem::align_of::<n_setting_decl>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_setting_decl>() == 776 && ::core::mem::align_of::<n_setting_decl>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_setting_id {
@@ -2611,6 +2690,7 @@ pub const N_SETTINGS_LIST: n_settings_op = 7;
 pub const N_SETTINGS_DECLARE: n_settings_op = 8;
 pub const N_SETTINGS_APPLY: n_settings_op = 9;
 pub const N_SETTINGS_SESSION: n_settings_op = 10;
+pub const N_SETTINGS_PREVIEW: n_settings_op = 11;
 pub type n_setting_reason = crate::c_uint;
 pub const N_SETTING_OK: n_setting_reason = 0;
 pub const N_SETTING_UNKNOWN_KEY: n_setting_reason = 1;
@@ -2626,10 +2706,12 @@ pub const N_SETTING_BUSY: n_setting_reason = 10;
 pub const N_SETTING_BAD_DECLARATION: n_setting_reason = 11;
 pub const N_SETTING_NOT_THE_SAME: n_setting_reason = 12;
 pub const N_SETTING_BAD_FORM: n_setting_reason = 13;
+pub const N_SETTING_UNSUPPORTED: n_setting_reason = 14;
 pub type n_setting_change = crate::c_uint;
 pub const N_SETTING_CHANGED: n_setting_change = 0;
 pub const N_SETTING_ON_TRIAL: n_setting_change = 1;
 pub const N_SETTING_REVERTED: n_setting_change = 2;
+pub const N_SETTING_REDECLARED: n_setting_change = 3;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_settings_changed {
@@ -2650,15 +2732,13 @@ pub const N_DISPLAY_SCALE: n_display_service_key = 2;
 pub const N_DISPLAY_PRIMARY: n_display_service_key = 3;
 pub const N_DISPLAY_BRIGHTNESS: n_display_service_key = 4;
 pub type n_power_service_key = crate::c_uint;
-pub const N_POWER_BUTTON: n_power_service_key = 4;
-pub const N_POWER_LID: n_power_service_key = 5;
-pub const N_POWER_IDLE_MINUTES: n_power_service_key = 6;
-pub const N_POWER_IDLE_ANSWER: n_power_service_key = 7;
-pub const N_POWER_ALLOW_SLEEP: n_power_service_key = 8;
-pub const N_POWER_ALLOW_HIBERNATE: n_power_service_key = 9;
-pub const N_POWER_CLOSE_SECONDS: n_power_service_key = 10;
-pub const N_POWER_AGAIN_SECONDS: n_power_service_key = 11;
-pub const N_POWER_SLEEP_BUTTON: n_power_service_key = 12;
+pub const N_POWER_BUTTON: n_power_service_key = 3;
+pub const N_POWER_LID: n_power_service_key = 4;
+pub const N_POWER_IDLE_MINUTES: n_power_service_key = 5;
+pub const N_POWER_IDLE_ANSWER: n_power_service_key = 6;
+pub const N_POWER_ALLOW_SLEEP: n_power_service_key = 7;
+pub const N_POWER_ALLOW_HIBERNATE: n_power_service_key = 8;
+pub const N_POWER_SLEEP_BUTTON: n_power_service_key = 9;
 pub type n_power_answer = crate::c_uint;
 pub const N_POWER_ANSWER_NOTHING: n_power_answer = 0;
 pub const N_POWER_ANSWER_SLEEP: n_power_answer = 1;
@@ -2746,6 +2826,7 @@ pub struct n_hal_device {
     pub name_at: u32,
     pub location_at: u32,
     pub driver_at: u32,
+    pub reach: u32,
 }
 impl Default for n_hal_device {
     fn default() -> Self {
@@ -2818,7 +2899,7 @@ pub struct n_hal_pci_info {
     pub link_speed_max: u8,
     pub link_width_max: u8,
     pub dma_bits: u32,
-    pub reserved: u32,
+    pub reach: u32,
     pub bar: [n_hal_pci_bar; 6],
 }
 impl Default for n_hal_pci_info {
@@ -3806,7 +3887,7 @@ unsafe extern "C" {
     pub fn n_hal_power_wait(claim: n_handle, deadline: u64) -> n_result;
     pub fn n_hal_power_done(claim: n_handle, ok: bool) -> n_result;
     pub fn n_hal_acpi_eval(claim: n_handle, node: u32, name: *const crate::c_char, args: *const n_acpi_value, nargs: u32, data: *const crate::c_void, data_size: usize, out: *mut crate::c_void, out_size: usize) -> n_result;
-    pub fn n_hal_acpi_notify_take(claim: n_handle, deadline: u64) -> n_result;
+    pub fn n_hal_acpi_notify_take(claim: n_handle, deadline: u64, out: *mut n_hal_acpi_notify) -> n_result;
     pub fn n_hal_peer_offer(claim: n_handle, slot: u32, offset: u64, bytes: u64, access: u32) -> n_result;
     pub fn n_hal_peer_withdraw(claim: n_handle, slot: u32, offset: u64) -> n_result;
     pub fn n_hal_peer_map(claim: n_handle, map: *mut n_hal_peer_map) -> n_handle;
@@ -4080,7 +4161,9 @@ unsafe extern "C" {
     pub fn n_network_links(out: *mut *mut n_network_link) -> n_result;
     pub fn n_clock_wall_step(cap: n_handle, unix_ns: i64) -> n_result;
     pub fn n_clock_wall_slew(cap: n_handle, offset_ns: i64, ppm: u32) -> n_result;
-    pub fn n_rtc_write(cap: n_handle, unix_seconds: i64) -> n_result;
+    pub fn n_rtc_zone(cap: n_handle, zone: i32) -> n_result;
+    pub fn n_rtc_read(cap: n_handle, local_ns: *mut i64) -> n_result;
+    pub fn n_rtc_write(cap: n_handle, zone: i32) -> n_result;
     pub fn n_setting_device(text: *const crate::c_char) -> u64;
     pub fn n_setting_get(id: n_setting_id, out: *mut crate::c_void, cap: usize) -> n_result;
     pub fn n_setting_get_int(id: n_setting_id, out: *mut i32) -> n_result;
@@ -4088,13 +4171,15 @@ unsafe extern "C" {
     pub fn n_setting_set_int(id: n_setting_id, value: i32, reason: *mut u32) -> n_result;
     pub fn n_setting_set_if(id: n_setting_id, expected: *const crate::c_void, expected_length: usize, value: *const crate::c_void, length: usize, reason: *mut u32) -> n_result;
     pub fn n_setting_try(id: n_setting_id, value: *const crate::c_void, length: usize, revert_to: *const crate::c_void, revert_length: usize, trial_ms: u32, reason: *mut u32) -> n_result;
+    pub fn n_setting_preview(id: n_setting_id, value: *const crate::c_void, length: usize, reason: *mut u32) -> n_result;
     pub fn n_setting_commit(id: n_setting_id, reason: *mut u32) -> n_result;
     pub fn n_setting_revert(id: n_setting_id, reason: *mut u32) -> n_result;
     pub fn n_setting_watch(domain: u32, key: u32) -> n_handle;
     pub fn n_setting_watch_take(watch: n_handle, out: *mut n_settings_changed) -> n_result;
     pub fn n_setting_list(out: *mut *mut n_setting_decl) -> n_result;
     pub fn n_setting_declare(declarations: *const n_setting_decl, count: usize, reason: *mut u32) -> n_result;
-    pub fn n_setting_owner_open(declarations: *const n_setting_decl, count: usize, reason: *mut u32) -> n_handle;
+    pub fn n_setting_owner_open(declarations: *const n_setting_decl, count: usize) -> n_handle;
+    pub fn n_setting_owner_declare(owner: n_handle, declarations: *const n_setting_decl, count: usize) -> n_result;
     pub fn n_setting_owner_take(owner: n_handle, id: *mut n_setting_id, value: *mut crate::c_void, cap: usize, length: *mut u32, serial: *mut u32) -> n_result;
     pub fn n_setting_owner_answer(owner: n_handle, serial: u32, result: n_result) -> n_result;
     pub fn n_machine_name(out: *mut crate::c_char, cap: usize) -> n_result;
@@ -4650,7 +4735,7 @@ pub mod signatures {
     pub type n_hal_power_wait = unsafe extern "C" fn(n_handle, u64) -> n_result;
     pub type n_hal_power_done = unsafe extern "C" fn(n_handle, bool) -> n_result;
     pub type n_hal_acpi_eval = unsafe extern "C" fn(n_handle, u32, *const crate::c_char, *const n_acpi_value, u32, *const crate::c_void, usize, *mut crate::c_void, usize) -> n_result;
-    pub type n_hal_acpi_notify_take = unsafe extern "C" fn(n_handle, u64) -> n_result;
+    pub type n_hal_acpi_notify_take = unsafe extern "C" fn(n_handle, u64, *mut n_hal_acpi_notify) -> n_result;
     pub type n_hal_peer_offer = unsafe extern "C" fn(n_handle, u32, u64, u64, u32) -> n_result;
     pub type n_hal_peer_withdraw = unsafe extern "C" fn(n_handle, u32, u64) -> n_result;
     pub type n_hal_peer_map = unsafe extern "C" fn(n_handle, *mut super::n_hal_peer_map) -> n_handle;
@@ -4923,7 +5008,9 @@ pub mod signatures {
     pub type n_network_links = unsafe extern "C" fn(*mut *mut n_network_link) -> n_result;
     pub type n_clock_wall_step = unsafe extern "C" fn(n_handle, i64) -> n_result;
     pub type n_clock_wall_slew = unsafe extern "C" fn(n_handle, i64, u32) -> n_result;
-    pub type n_rtc_write = unsafe extern "C" fn(n_handle, i64) -> n_result;
+    pub type n_rtc_zone = unsafe extern "C" fn(n_handle, i32) -> n_result;
+    pub type n_rtc_read = unsafe extern "C" fn(n_handle, *mut i64) -> n_result;
+    pub type n_rtc_write = unsafe extern "C" fn(n_handle, i32) -> n_result;
     pub type n_setting_device = unsafe extern "C" fn(*const crate::c_char) -> u64;
     pub type n_setting_get = unsafe extern "C" fn(n_setting_id, *mut crate::c_void, usize) -> n_result;
     pub type n_setting_get_int = unsafe extern "C" fn(n_setting_id, *mut i32) -> n_result;
@@ -4931,13 +5018,15 @@ pub mod signatures {
     pub type n_setting_set_int = unsafe extern "C" fn(n_setting_id, i32, *mut u32) -> n_result;
     pub type n_setting_set_if = unsafe extern "C" fn(n_setting_id, *const crate::c_void, usize, *const crate::c_void, usize, *mut u32) -> n_result;
     pub type n_setting_try = unsafe extern "C" fn(n_setting_id, *const crate::c_void, usize, *const crate::c_void, usize, u32, *mut u32) -> n_result;
+    pub type n_setting_preview = unsafe extern "C" fn(n_setting_id, *const crate::c_void, usize, *mut u32) -> n_result;
     pub type n_setting_commit = unsafe extern "C" fn(n_setting_id, *mut u32) -> n_result;
     pub type n_setting_revert = unsafe extern "C" fn(n_setting_id, *mut u32) -> n_result;
     pub type n_setting_watch = unsafe extern "C" fn(u32, u32) -> n_handle;
     pub type n_setting_watch_take = unsafe extern "C" fn(n_handle, *mut n_settings_changed) -> n_result;
     pub type n_setting_list = unsafe extern "C" fn(*mut *mut n_setting_decl) -> n_result;
     pub type n_setting_declare = unsafe extern "C" fn(*const n_setting_decl, usize, *mut u32) -> n_result;
-    pub type n_setting_owner_open = unsafe extern "C" fn(*const n_setting_decl, usize, *mut u32) -> n_handle;
+    pub type n_setting_owner_open = unsafe extern "C" fn(*const n_setting_decl, usize) -> n_handle;
+    pub type n_setting_owner_declare = unsafe extern "C" fn(n_handle, *const n_setting_decl, usize) -> n_result;
     pub type n_setting_owner_take = unsafe extern "C" fn(n_handle, *mut n_setting_id, *mut crate::c_void, usize, *mut u32, *mut u32) -> n_result;
     pub type n_setting_owner_answer = unsafe extern "C" fn(n_handle, u32, n_result) -> n_result;
     pub type n_machine_name = unsafe extern "C" fn(*mut crate::c_char, usize) -> n_result;
