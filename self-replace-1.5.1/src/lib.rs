@@ -119,9 +119,11 @@ use std::path::Path;
 mod unix;
 #[cfg(windows)]
 mod windows;
+#[cfg(target_os = "nocturne")]
+mod nocturne;
 
-#[cfg(not(any(windows, unix)))]
-compile_error!("self-replace cannot be built for this target (only windows and unix is supported)");
+#[cfg(not(any(windows, unix, target_os = "nocturne")))]
+compile_error!("self-replace cannot be built for this target (only windows, unix and nocturne are supported)");
 
 /// Deletes the executable in a platform independent manner.
 ///
@@ -154,7 +156,11 @@ pub fn self_delete_at<P: AsRef<Path>>(exe: P) -> Result<(), io::Error> {
     {
         crate::windows::self_delete(exe.as_ref(), None)
     }
-    #[cfg(not(any(windows, unix)))]
+    #[cfg(target_os = "nocturne")]
+    {
+        crate::nocturne::self_delete(exe.as_ref())
+    }
+    #[cfg(not(any(windows, unix, target_os = "nocturne")))]
     {
         let _ = exe;
         unimplemented!();
@@ -178,7 +184,12 @@ pub fn self_delete_outside_path<P: AsRef<Path>>(p: P) -> Result<(), io::Error> {
     {
         crate::windows::self_delete(&exe, Some(p.as_ref()))
     }
-    #[cfg(not(any(windows, unix)))]
+    #[cfg(target_os = "nocturne")]
+    {
+        let _ = p;
+        crate::nocturne::self_delete(&exe)
+    }
+    #[cfg(not(any(windows, unix, target_os = "nocturne")))]
     {
         let _ = p;
         let _ = exe;
@@ -216,7 +227,11 @@ pub fn self_replace<P: AsRef<Path>>(new_executable: P) -> Result<(), io::Error> 
     {
         crate::windows::self_replace(new_executable.as_ref())
     }
-    #[cfg(not(any(windows, unix)))]
+    #[cfg(target_os = "nocturne")]
+    {
+        crate::nocturne::self_replace(new_executable.as_ref())
+    }
+    #[cfg(not(any(windows, unix, target_os = "nocturne")))]
     {
         let _ = new_executable;
         unimplemented!();
