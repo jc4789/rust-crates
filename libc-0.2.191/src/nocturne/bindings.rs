@@ -3166,32 +3166,6 @@ impl Default for n_accounts_reply {
 const _: () = ::core::assert!(::core::mem::size_of::<n_accounts_reply>() == 192 && ::core::mem::align_of::<n_accounts_reply>() == 8);
 pub type n_session_op = crate::c_uint;
 pub const N_SESSION_END: n_session_op = 1;
-pub type n_icon = crate::c_uint;
-pub const N_ICON_TERMINAL: n_icon = 0;
-pub const N_ICON_FILES: n_icon = 1;
-pub const N_ICON_PAINT: n_icon = 2;
-pub const N_ICON_CLOCK: n_icon = 3;
-pub const N_ICON_SNAKE: n_icon = 4;
-pub const N_ICON_FRACTAL: n_icon = 5;
-pub const N_ICON_CUBE: n_icon = 6;
-pub const N_ICON_LIFE: n_icon = 7;
-pub const N_ICON_MONITOR: n_icon = 8;
-pub const N_ICON_EDITOR: n_icon = 9;
-pub const N_ICON_ABOUT: n_icon = 10;
-pub const N_ICON_CALC: n_icon = 11;
-pub const N_ICON_POWER: n_icon = 12;
-pub const N_ICON_REBOOT: n_icon = 13;
-pub const N_ICON_TETRIS: n_icon = 14;
-pub const N_ICON_MINES: n_icon = 15;
-pub const N_ICON_NET: n_icon = 16;
-pub const N_ICON_PIANO: n_icon = 17;
-pub const N_ICON_SOUND: n_icon = 18;
-pub const N_ICON_SETTINGS: n_icon = 19;
-pub const N_ICON_SLEEP: n_icon = 20;
-pub const N_ICON_HIBERNATE: n_icon = 21;
-pub const N_ICON_LOGOUT: n_icon = 22;
-pub const N_ICON_GENERIC: n_icon = 23;
-pub const N_ICON_COUNT: n_icon = 24;
 pub type n_programs_op = crate::c_uint;
 pub const N_PROGRAMS_LIST: n_programs_op = 1;
 pub const N_PROGRAMS_CLAIMS: n_programs_op = 2;
@@ -3268,11 +3242,11 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_dns_result>() == 16 && ::
 #[derive(Debug, Copy, Clone)]
 pub struct n_program {
     pub id: u32,
-    pub icon: u32,
     pub flags: u32,
     pub name: *const crate::c_char,
     pub path: *const crate::c_char,
     pub argument: *const crate::c_char,
+    pub icon: *const crate::c_char,
 }
 impl Default for n_program {
     fn default() -> Self {
@@ -4090,7 +4064,7 @@ unsafe extern "C" {
     pub fn n_program_by_number(number: u64, language: u32, out: *mut *mut n_program) -> n_result;
     pub fn n_program_run(p: *const n_program, document: *const crate::c_char) -> n_result;
     pub fn n_program_open_document(path: *const crate::c_char) -> n_result;
-    pub fn n_program_register(name: *const crate::c_char, path: *const crate::c_char, argument: *const crate::c_char, icon: u32, flags: u32) -> n_result;
+    pub fn n_program_register(name: *const crate::c_char, path: *const crate::c_char, argument: *const crate::c_char, icon: *const crate::c_char, flags: u32) -> n_result;
     pub fn n_program_claim(id: u32, type_: *const crate::c_char) -> n_result;
     pub fn n_program_remove(id: u32) -> n_result;
     pub fn n_program_choose(id: u32, type_: *const crate::c_char) -> n_result;
@@ -4933,7 +4907,7 @@ pub mod signatures {
     pub type n_program_by_number = unsafe extern "C" fn(u64, u32, *mut *mut n_program) -> n_result;
     pub type n_program_run = unsafe extern "C" fn(*const n_program, *const crate::c_char) -> n_result;
     pub type n_program_open_document = unsafe extern "C" fn(*const crate::c_char) -> n_result;
-    pub type n_program_register = unsafe extern "C" fn(*const crate::c_char, *const crate::c_char, *const crate::c_char, u32, u32) -> n_result;
+    pub type n_program_register = unsafe extern "C" fn(*const crate::c_char, *const crate::c_char, *const crate::c_char, *const crate::c_char, u32) -> n_result;
     pub type n_program_claim = unsafe extern "C" fn(u32, *const crate::c_char) -> n_result;
     pub type n_program_remove = unsafe extern "C" fn(u32) -> n_result;
     pub type n_program_choose = unsafe extern "C" fn(u32, *const crate::c_char) -> n_result;
