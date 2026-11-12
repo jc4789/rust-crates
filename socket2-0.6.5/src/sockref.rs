@@ -6,6 +6,8 @@ use std::ops::Deref;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd};
 #[cfg(windows)]
 use std::os::windows::io::{AsRawSocket, AsSocket, FromRawSocket};
+#[cfg(target_os = "nocturne")]
+use std::os::nocturne::io::{AsHandle, AsRawHandle};
 
 use crate::Socket;
 
@@ -105,6 +107,21 @@ where
         assert!(socket != windows_sys::Win32::Networking::WinSock::INVALID_SOCKET as _);
         SockRef {
             socket: ManuallyDrop::new(unsafe { Socket::from_raw_socket(socket) }),
+            _lifetime: PhantomData,
+        }
+    }
+}
+
+/// Nocturne：`S` が持つ TCP か UDP のハンドルを借りる。待ち方、時間の限り、UDP の相手は `S` の値で、
+/// 借りた値からは見えず変えられない（`Unsupported`）。
+#[cfg(target_os = "nocturne")]
+impl<'s, S> From<&'s S> for SockRef<'s>
+where
+    S: AsHandle,
+{
+    fn from(socket: &'s S) -> Self {
+        SockRef {
+            socket: ManuallyDrop::new(Socket::borrowed(socket.as_handle().as_raw_handle())),
             _lifetime: PhantomData,
         }
     }

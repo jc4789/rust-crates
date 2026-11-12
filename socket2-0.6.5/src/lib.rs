@@ -61,11 +61,11 @@
 #![doc(test(attr(deny(warnings))))]
 
 use std::fmt;
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 use std::io::IoSlice;
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 use std::marker::PhantomData;
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 use std::mem;
 use std::mem::MaybeUninit;
 use std::net::SocketAddr;
@@ -105,6 +105,7 @@ macro_rules! impl_debug {
 }
 
 /// Macro to convert from one network type to another.
+#[cfg(not(target_os = "nocturne"))]
 macro_rules! from {
     ($from: ty, $for: ty) => {
         impl From<$from> for $for {
@@ -123,6 +124,7 @@ macro_rules! from {
 }
 
 /// Link to online documentation for (almost) all supported OSs.
+#[cfg(not(target_os = "nocturne"))]
 #[rustfmt::skip]
 macro_rules! man_links {
     // Links to all OSs.
@@ -172,7 +174,11 @@ macro_rules! man_links {
     };
 }
 
+// Nocturne のカーネルには開く前の socket と socket の設定の呼出しが無く、ほかの OS の作り（fd と
+// setsockopt）に載らないので、socket と住所は別に書く。
+#[cfg_attr(target_os = "nocturne", path = "nocturne/sockaddr.rs")]
 mod sockaddr;
+#[cfg_attr(target_os = "nocturne", path = "nocturne/socket.rs")]
 mod socket;
 mod sockref;
 
@@ -181,15 +187,25 @@ mod sockref;
     path = "sys/unix.rs"
 )]
 #[cfg_attr(windows, path = "sys/windows.rs")]
+#[cfg_attr(target_os = "nocturne", path = "sys/nocturne.rs")]
 mod sys;
 
-#[cfg(not(any(windows, unix, all(target_os = "wasi", not(target_env = "p1")))))]
+#[cfg(not(any(
+    windows,
+    unix,
+    all(target_os = "wasi", not(target_env = "p1")),
+    target_os = "nocturne"
+)))]
 compile_error!("Socket2 doesn't support the compile target");
 
 use sys::c_int;
 
+#[cfg(target_os = "nocturne")]
+pub use sockaddr::SockAddr;
+#[cfg(not(target_os = "nocturne"))]
 pub use sockaddr::{sa_family_t, socklen_t, SockAddr, SockAddrStorage};
 #[cfg(not(any(
+    target_os = "nocturne",
     target_os = "haiku",
     target_os = "illumos",
     target_os = "netbsd",
@@ -219,13 +235,21 @@ pub struct Domain(c_int);
 
 impl Domain {
     /// Domain for IPv4 communication, corresponding to `AF_INET`.
+    #[cfg(not(target_os = "nocturne"))]
     pub const IPV4: Domain = Domain(sys::AF_INET);
+    /// IPv4（Nocturne の網の住所の family `N_NET_IPV4`）。
+    #[cfg(target_os = "nocturne")]
+    pub const IPV4: Domain = Domain(sys::DOMAIN_IPV4);
 
     /// Domain for IPv6 communication, corresponding to `AF_INET6`.
+    #[cfg(not(target_os = "nocturne"))]
     pub const IPV6: Domain = Domain(sys::AF_INET6);
+    /// IPv6（Nocturne の網の住所の family `N_NET_IPV6`）。
+    #[cfg(target_os = "nocturne")]
+    pub const IPV6: Domain = Domain(sys::DOMAIN_IPV6);
 
     /// Domain for Unix socket communication, corresponding to `AF_UNIX`.
-    #[cfg(not(target_os = "wasi"))]
+    #[cfg(not(any(target_os = "wasi", target_os = "nocturne")))]
     pub const UNIX: Domain = Domain(sys::AF_UNIX);
 
     /// Returns the correct domain for `address`.
@@ -265,12 +289,20 @@ impl Type {
     /// Type corresponding to `SOCK_STREAM`.
     ///
     /// Used for protocols such as TCP.
+    #[cfg(not(target_os = "nocturne"))]
     pub const STREAM: Type = Type(sys::SOCK_STREAM);
+    /// TCP の接続（Nocturne）。
+    #[cfg(target_os = "nocturne")]
+    pub const STREAM: Type = Type(sys::TYPE_STREAM);
 
     /// Type corresponding to `SOCK_DGRAM`.
     ///
     /// Used for protocols such as UDP.
+    #[cfg(not(target_os = "nocturne"))]
     pub const DGRAM: Type = Type(sys::SOCK_DGRAM);
+    /// UDP の datagram（Nocturne）。
+    #[cfg(target_os = "nocturne")]
+    pub const DGRAM: Type = Type(sys::TYPE_DGRAM);
 
     /// Type corresponding to `SOCK_DCCP`.
     ///
@@ -281,7 +313,12 @@ impl Type {
     /// Type corresponding to `SOCK_SEQPACKET`.
     #[cfg(all(
         feature = "all",
-        not(any(target_os = "espidf", target_os = "wasi", target_os = "horizon"))
+        not(any(
+            target_os = "espidf",
+            target_os = "wasi",
+            target_os = "horizon",
+            target_os = "nocturne"
+        ))
     ))]
     pub const SEQPACKET: Type = Type(sys::SOCK_SEQPACKET);
 
@@ -292,7 +329,8 @@ impl Type {
             target_os = "redox",
             target_os = "espidf",
             target_os = "wasi",
-            target_os = "horizon"
+            target_os = "horizon",
+            target_os = "nocturne"
         ))
     ))]
     pub const RAW: Type = Type(sys::SOCK_RAW);
@@ -322,18 +360,26 @@ pub struct Protocol(c_int);
 
 impl Protocol {
     /// Protocol corresponding to `ICMPv4`.
-    #[cfg(not(target_os = "wasi"))]
+    #[cfg(not(any(target_os = "wasi", target_os = "nocturne")))]
     pub const ICMPV4: Protocol = Protocol(sys::IPPROTO_ICMP);
 
     /// Protocol corresponding to `ICMPv6`.
-    #[cfg(not(target_os = "wasi"))]
+    #[cfg(not(any(target_os = "wasi", target_os = "nocturne")))]
     pub const ICMPV6: Protocol = Protocol(sys::IPPROTO_ICMPV6);
 
     /// Protocol corresponding to `TCP`.
+    #[cfg(not(target_os = "nocturne"))]
     pub const TCP: Protocol = Protocol(sys::IPPROTO_TCP);
+    /// TCP（Nocturne）。
+    #[cfg(target_os = "nocturne")]
+    pub const TCP: Protocol = Protocol(sys::PROTOCOL_TCP);
 
     /// Protocol corresponding to `UDP`.
+    #[cfg(not(target_os = "nocturne"))]
     pub const UDP: Protocol = Protocol(sys::IPPROTO_UDP);
+    /// UDP（Nocturne）。
+    #[cfg(target_os = "nocturne")]
+    pub const UDP: Protocol = Protocol(sys::PROTOCOL_UDP);
 
     #[cfg(target_os = "linux")]
     /// Protocol corresponding to `MPTCP`.
@@ -379,11 +425,11 @@ impl From<Protocol> for c_int {
 /// Flags for incoming messages.
 ///
 /// Flags provide additional information about incoming messages.
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 #[derive(Copy, Clone, Eq, PartialEq)]
 pub struct RecvFlags(c_int);
 
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 impl RecvFlags {
     /// Check if the message contains a truncated datagram.
     ///
@@ -441,7 +487,11 @@ impl<'a> DerefMut for MaybeUninitSlice<'a> {
 #[derive(Debug, Clone)]
 pub struct TcpKeepalive {
     #[cfg_attr(
-        any(target_os = "openbsd", target_os = "haiku", target_os = "vita"),
+        any(
+            target_os = "openbsd",
+            target_os = "haiku",
+            target_os = "vita"
+        ),
         allow(dead_code)
     )]
     time: Option<Duration>,
@@ -453,7 +503,7 @@ pub struct TcpKeepalive {
         target_os = "espidf",
         target_os = "vita",
         target_os = "haiku",
-        target_os = "horizon"
+        target_os = "horizon",
     )))]
     interval: Option<Duration>,
     #[cfg(not(any(
@@ -464,7 +514,7 @@ pub struct TcpKeepalive {
         target_os = "espidf",
         target_os = "vita",
         target_os = "haiku",
-        target_os = "horizon"
+        target_os = "horizon",
     )))]
     retries: Option<u32>,
 }
@@ -483,7 +533,7 @@ impl TcpKeepalive {
                 target_os = "espidf",
                 target_os = "vita",
                 target_os = "haiku",
-                target_os = "horizon"
+                target_os = "horizon",
             )))]
             interval: None,
             #[cfg(not(any(
@@ -494,7 +544,7 @@ impl TcpKeepalive {
                 target_os = "espidf",
                 target_os = "vita",
                 target_os = "haiku",
-                target_os = "horizon"
+                target_os = "horizon",
             )))]
             retries: None,
         }
@@ -542,6 +592,7 @@ impl TcpKeepalive {
         target_os = "windows",
         target_os = "cygwin",
         target_os = "nuttx",
+        target_os = "nocturne",
         all(target_os = "wasi", not(target_env = "p1")),
     ))]
     pub const fn with_interval(self, interval: Duration) -> Self {
@@ -574,6 +625,7 @@ impl TcpKeepalive {
             target_os = "cygwin",
             target_os = "windows",
             target_os = "nuttx",
+            target_os = "nocturne",
             all(target_os = "wasi", not(target_env = "p1")),
         )
     ))]
@@ -589,7 +641,7 @@ impl TcpKeepalive {
 ///
 /// This wraps `msghdr` on Unix and `WSAMSG` on Windows. Also see [`MsgHdrMut`]
 /// for the variant used by `recvmsg(2)`.
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 #[repr(transparent)]
 pub struct MsgHdr<'addr, 'bufs, 'control> {
     inner: sys::msghdr,
@@ -597,7 +649,7 @@ pub struct MsgHdr<'addr, 'bufs, 'control> {
     _lifetimes: PhantomData<(&'addr SockAddr, &'bufs IoSlice<'bufs>, &'control [u8])>,
 }
 
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 impl<'addr, 'bufs, 'control> MsgHdr<'addr, 'bufs, 'control> {
     /// Create a new `MsgHdr` with all empty/zero fields.
     #[allow(clippy::new_without_default)]
@@ -647,21 +699,21 @@ impl<'addr, 'bufs, 'control> MsgHdr<'addr, 'bufs, 'control> {
     }
 }
 
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 impl<'name, 'bufs, 'control> fmt::Debug for MsgHdr<'name, 'bufs, 'control> {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         "MsgHdr".fmt(fmt)
     }
 }
 
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 unsafe impl Send for MsgHdr<'_, '_, '_> {}
 
 /// Configuration of a `recvmsg(2)` system call.
 ///
 /// This wraps `msghdr` on Unix and `WSAMSG` on Windows. Also see [`MsgHdr`] for
 /// the variant used by `sendmsg(2)`.
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 #[repr(transparent)]
 pub struct MsgHdrMut<'addr, 'bufs, 'control> {
     inner: sys::msghdr,
@@ -673,7 +725,7 @@ pub struct MsgHdrMut<'addr, 'bufs, 'control> {
     )>,
 }
 
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 impl<'addr, 'bufs, 'control> MsgHdrMut<'addr, 'bufs, 'control> {
     /// Create a new `MsgHdrMut` with all empty/zero fields.
     #[allow(clippy::new_without_default)]
@@ -728,12 +780,12 @@ impl<'addr, 'bufs, 'control> MsgHdrMut<'addr, 'bufs, 'control> {
     }
 }
 
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 impl<'name, 'bufs, 'control> fmt::Debug for MsgHdrMut<'name, 'bufs, 'control> {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         "MsgHdrMut".fmt(fmt)
     }
 }
 
-#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon")))]
+#[cfg(not(any(target_os = "redox", target_os = "wasi", target_os = "horizon", target_os = "nocturne")))]
 unsafe impl Send for MsgHdrMut<'_, '_, '_> {}
