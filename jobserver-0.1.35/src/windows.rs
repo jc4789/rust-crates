@@ -193,9 +193,11 @@ impl Client {
         }
     }
 
-    pub fn configure(&self, _cmd: &mut Command) {
+    /// 名の付いた semaphore は子が名で開く：子から見た jobserver の形を答える。
+    pub fn configure(&self, _cmd: &mut Command) -> String {
         // nothing to do here, we gave the name of our semaphore to the
         // child above
+        self.string_arg()
     }
 }
 

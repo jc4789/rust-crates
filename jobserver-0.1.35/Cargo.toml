@@ -60,6 +60,9 @@ path = "tests/server.rs"
 [dev-dependencies.tempfile]
 version = "3.10.1"
 
+[target.'cfg(target_os = "nocturne")'.dependencies.libc]
+version = "0.2.171"
+
 [target."cfg(unix)".dependencies.libc]
 version = "0.2.171"
 

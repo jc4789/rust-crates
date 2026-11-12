@@ -94,7 +94,10 @@ mod imp;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod imp;
-#[cfg(not(any(unix, windows)))]
+#[cfg(target_os = "nocturne")]
+#[path = "nocturne.rs"]
+mod imp;
+#[cfg(not(any(unix, windows, target_os = "nocturne")))]
 #[path = "wasm.rs"]
 mod imp;
 
@@ -381,8 +384,8 @@ impl Client {
     ///
     /// On platforms other than Unix and Windows this panics.
     pub fn configure(&self, cmd: &mut Command) {
-        cmd.env("CARGO_MAKEFLAGS", &self.mflags_env());
-        self.inner.configure(cmd);
+        let arg = self.inner.configure(cmd);
+        cmd.env("CARGO_MAKEFLAGS", mflags_env(&arg));
     }
 
     /// Configures a child process to have access to this client's jobserver as
@@ -404,19 +407,10 @@ impl Client {
     ///
     /// On platforms other than Unix and Windows this panics.
     pub fn configure_make(&self, cmd: &mut Command) {
-        let value = self.mflags_env();
+        let value = mflags_env(&self.inner.configure(cmd));
         cmd.env("CARGO_MAKEFLAGS", &value);
         cmd.env("MAKEFLAGS", &value);
         cmd.env("MFLAGS", &value);
-        self.inner.configure(cmd);
-    }
-
-    fn mflags_env(&self) -> String {
-        let arg = self.inner.string_arg();
-        // Older implementations of make use `--jobserver-fds` and newer
-        // implementations use `--jobserver-auth`, pass both to try to catch
-        // both implementations.
-        format!("-j --jobserver-fds={0} --jobserver-auth={0}", arg)
     }
 
     /// Converts this [`Client`] into a helper thread to deal with a blocking
@@ -627,6 +621,14 @@ fn find_jobserver_auth(var: &str) -> Option<&str> {
         .iter()
         .find_map(|&arg| var.rsplit_once(arg).map(|(_, s)| s))
         .and_then(|s| s.split(' ').next())
+}
+
+/// 子の環境の値。imp の `configure` が答える、子から見た jobserver の形 `arg` から。
+fn mflags_env(arg: &str) -> String {
+    // Older implementations of make use `--jobserver-fds` and newer
+    // implementations use `--jobserver-auth`, pass both to try to catch
+    // both implementations.
+    format!("-j --jobserver-fds={0} --jobserver-auth={0}", arg)
 }
 
 #[cfg(test)]
