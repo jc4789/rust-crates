@@ -85,7 +85,21 @@ impl Stream {
         }
     }
 
-    #[cfg(all(not(unix), not(windows)))]
+    /// Nocturne に名前で開く手元の流れの socket は無い：`socket` の接続は失敗し、`prefer_socket` は TCP に戻る。
+    #[cfg(target_os = "nocturne")]
+    pub fn connect_socket(
+        socket: &str,
+        _read_timeout: Option<Duration>,
+        _write_timeout: Option<Duration>,
+    ) -> MyResult<Stream> {
+        Err(DriverError(CouldNotConnect(Some((
+            socket.to_string(),
+            "Nocturne has no local stream sockets; connect over TCP".to_string(),
+            io::ErrorKind::Unsupported,
+        )))))
+    }
+
+    #[cfg(all(not(unix), not(windows), not(target_os = "nocturne")))]
     fn connect_socket(&mut self) -> MyResult<()> {
         unimplemented!("Sockets is not implemented on current platform");
     }
@@ -97,9 +111,9 @@ impl Stream {
         read_timeout: Option<Duration>,
         write_timeout: Option<Duration>,
         tcp_keepalive_time: Option<u32>,
-        #[cfg(any(target_os = "linux", target_os = "macos",))]
+        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "nocturne"))]
         tcp_keepalive_probe_interval_secs: Option<u32>,
-        #[cfg(any(target_os = "linux", target_os = "macos",))] tcp_keepalive_probe_count: Option<
+        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "nocturne"))] tcp_keepalive_probe_count: Option<
             u32,
         >,
         #[cfg(target_os = "linux")] tcp_user_timeout: Option<u32>,
@@ -115,9 +129,9 @@ impl Stream {
             .keepalive_time_ms(tcp_keepalive_time)
             .nodelay(nodelay)
             .bind_address(bind_address);
-        #[cfg(any(target_os = "linux", target_os = "macos",))]
+        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "nocturne"))]
         builder.keepalive_probe_interval_secs(tcp_keepalive_probe_interval_secs);
-        #[cfg(any(target_os = "linux", target_os = "macos",))]
+        #[cfg(any(target_os = "linux", target_os = "macos", target_os = "nocturne"))]
         builder.keepalive_probe_count(tcp_keepalive_probe_count);
         #[cfg(target_os = "linux")]
         builder.user_timeout(tcp_user_timeout);
@@ -139,8 +153,14 @@ impl Stream {
         matches!(self, Stream::TcpStream(TcpStream::Insecure(_)))
     }
 
+    #[cfg(not(target_os = "nocturne"))]
     pub fn is_socket(&self) -> bool {
         matches!(self, Stream::SocketStream(_))
+    }
+
+    #[cfg(target_os = "nocturne")]
+    pub fn is_socket(&self) -> bool {
+        false
     }
 
     #[cfg(all(not(feature = "native-tls"), not(feature = "rustls")))]

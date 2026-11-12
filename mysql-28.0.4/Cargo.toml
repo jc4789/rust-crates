@@ -189,5 +189,9 @@ version = "~0.4"
 [target."cfg(unix)".dependencies.libc]
 version = "0.2"
 
+[target.'cfg(target_os = "nocturne")'.dependencies.socket2]
+version = "0.6.1"
+features = ["all"]
+
 [profile.bench]
 debug = 2
