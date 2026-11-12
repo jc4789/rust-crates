@@ -1,10 +1,10 @@
 #![cfg_attr(target_family = "wasm", allow(unused))]
 /// Helpers functions for [`ChildStderr`].
-use std::{convert::TryInto, process::ChildStderr};
+use std::process::ChildStderr;
 
 use crate::{Error, ErrorKind};
 
-#[cfg(all(not(unix), not(windows), not(target_family = "wasm")))]
+#[cfg(all(not(unix), not(windows), not(target_family = "wasm"), not(target_os = "nocturne")))]
 compile_error!("Only unix and windows support non-blocking pipes! For other OSes, disable the parallel feature.");
 
 #[cfg(unix)]
@@ -50,6 +50,34 @@ pub fn set_non_blocking(pipe: &impl std::os::unix::io::AsRawFd) -> Result<(), Er
     set_flags(fd, flags | libc::O_NONBLOCK)
 }
 
+/// Nocturne：子の stderr はチャンネル。次のメッセージの大きさを待たずに見る（N_CHANNEL_PEEK）。無ければ 0、
+/// 相手が閉じていれば 1（読みが終わりを言う）。長さ 0 のメッセージは何も運ばないので捨てる。
+#[cfg(target_os = "nocturne")]
+pub fn bytes_available(stderr: &mut ChildStderr) -> Result<usize, Error> {
+    use std::os::nocturne::io::AsRawHandle;
+    let h = stderr.as_raw_handle();
+    let look = |flags: u32| unsafe {
+        libc::n_channel_receive(h, std::ptr::null_mut(), 0, flags as _, std::ptr::null_mut())
+    };
+    let r = look(libc::N_CHANNEL_PEEK as u32);
+    if r == -(libc::N_ERR_NOT_READY as libc::n_result) {
+        Ok(0)
+    } else if r == -(libc::N_ERR_CLOSED as libc::n_result) {
+        Ok(1)
+    } else if r < 0 {
+        Err(Error::new(
+            ErrorKind::IOError,
+            format!("n_channel_receive failed with {}", std::io::Error::from_raw_os_error((-r) as i32)),
+        ))
+    } else if r == 0 {
+        look(libc::N_CHANNEL_DISCARD as u32);
+        Ok(0)
+    } else {
+        Ok(r as usize)
+    }
+}
+
+#[cfg(not(target_os = "nocturne"))]
 pub fn bytes_available(stderr: &mut ChildStderr) -> Result<usize, Error> {
     let mut bytes_available = 0;
     #[cfg(windows)]

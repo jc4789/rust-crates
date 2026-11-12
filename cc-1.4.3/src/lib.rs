@@ -3269,6 +3269,8 @@ impl Build {
                     || target.os == "watchos"
                     || target.os == "tvos"
                     || target.os == "visionos"
+                    // Nocturne のシステムの C と C++ の道具は clang と clang++。
+                    || target.os == "nocturne"
                 {
                     clang.into()
                 } else if target.os == "android" {
@@ -3770,6 +3772,10 @@ impl Build {
                         }
                         cmd
                     }
+                } else if target.os == "nocturne" {
+                    // Nocturne のシステムの書庫の道具は llvm-ar と llvm-ranlib。
+                    name = format!("llvm-{tool}").into();
+                    self.cmd(&name)
                 } else if target.os == "illumos" {
                     // The default 'ar' on illumos uses a non-standard flags,
                     // but the OS comes bundled with a GNU-compatible variant.
