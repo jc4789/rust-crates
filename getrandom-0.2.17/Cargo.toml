@@ -116,6 +116,6 @@ version = "0.3.18"
 version = "0.11"
 default-features = false
 
-[target."cfg(unix)".dependencies.libc]
+[target.'cfg(any(unix, target_os = "nocturne"))'.dependencies.libc]
 version = "0.2.154"
 default-features = false
