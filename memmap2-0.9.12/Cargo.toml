@@ -55,5 +55,5 @@ version = "0.4.1"
 [dev-dependencies.tempfile]
 version = "3"
 
-[target."cfg(unix)".dependencies.libc]
+[target.'cfg(any(unix, target_os = "nocturne"))'.dependencies.libc]
 version = "0.2.151"

@@ -58,7 +58,8 @@
 
 #[cfg_attr(unix, path = "unix.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
-#[cfg_attr(not(any(unix, windows)), path = "stub.rs")]
+#[cfg_attr(target_os = "nocturne", path = "nocturne.rs")]
+#[cfg_attr(not(any(unix, windows, target_os = "nocturne")), path = "stub.rs")]
 mod os;
 use crate::os::{file_len, MmapInner};
 
@@ -68,7 +69,7 @@ mod advice;
 pub use crate::advice::{Advice, UncheckedAdvice};
 
 use std::fmt;
-#[cfg(not(any(unix, windows)))]
+#[cfg(not(any(unix, windows, target_os = "nocturne")))]
 use std::fs::File;
 use std::io::{Error, ErrorKind};
 use std::ops::{Deref, DerefMut};
@@ -76,22 +77,24 @@ use std::ops::{Deref, DerefMut};
 use std::os::unix::io::{AsRawFd, RawFd};
 #[cfg(windows)]
 use std::os::windows::io::{AsRawHandle, RawHandle};
+#[cfg(target_os = "nocturne")]
+use std::os::nocturne::io::{AsRawHandle, RawHandle};
 use std::slice;
 
-#[cfg(not(any(unix, windows)))]
+#[cfg(not(any(unix, windows, target_os = "nocturne")))]
 pub struct MmapRawDescriptor<'a>(&'a File);
 
 #[cfg(unix)]
 pub struct MmapRawDescriptor(RawFd);
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "nocturne"))]
 pub struct MmapRawDescriptor(RawHandle);
 
 pub trait MmapAsRawDesc {
     fn as_raw_desc(&self) -> MmapRawDescriptor;
 }
 
-#[cfg(not(any(unix, windows)))]
+#[cfg(not(any(unix, windows, target_os = "nocturne")))]
 impl MmapAsRawDesc for &File {
     fn as_raw_desc(&self) -> MmapRawDescriptor {
         MmapRawDescriptor(self)
@@ -115,14 +118,14 @@ where
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "nocturne"))]
 impl MmapAsRawDesc for RawHandle {
     fn as_raw_desc(&self) -> MmapRawDescriptor {
         MmapRawDescriptor(*self)
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "nocturne"))]
 impl<T> MmapAsRawDesc for &T
 where
     T: AsRawHandle,
