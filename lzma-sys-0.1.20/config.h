@@ -34,6 +34,9 @@
 #if defined(MSC_VER) || defined(WIN32) || defined(WIN64) || defined(_WIN32)
     // change to `MYTHREAD_WIN95` if targeting Windows XP or earlier
     #define MYTHREAD_VISTA 1
+#elif defined(__nocturne__)
+    // Nocturne：ISO C11 の threads.h（xz-5.2/src/common/mythread.h の MYTHREAD_C11）
+    #define MYTHREAD_C11 1
 #else
     #define _POSIX_C_SOURCE 199506L
     #define MYTHREAD_POSIX 1

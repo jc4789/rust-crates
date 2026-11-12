@@ -64,7 +64,10 @@ fn main() {
         .include("xz-5.2/src/common")
         .include(env::current_dir().unwrap());
 
-    if !target.ends_with("msvc") {
+    if target.ends_with("-nocturne") {
+        // Nocturne の糸は ISO C11 の threads.h（config.h の MYTHREAD_C11）。
+        build.flag("-std=c11");
+    } else if !target.ends_with("msvc") {
         build.flag("-std=c99").flag("-pthread");
     }
 

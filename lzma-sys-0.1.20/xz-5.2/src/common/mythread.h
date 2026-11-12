@@ -17,7 +17,7 @@
 
 // If any type of threading is enabled, #define MYTHREAD_ENABLED.
 #if defined(MYTHREAD_POSIX) || defined(MYTHREAD_WIN95) \
-		|| defined(MYTHREAD_VISTA)
+		|| defined(MYTHREAD_VISTA) || defined(MYTHREAD_C11)
 #	define MYTHREAD_ENABLED 1
 #endif
 
@@ -316,6 +316,126 @@ mythread_condtime_set(mythread_condtime *condtime, const mythread_cond *cond,
 #endif
 
 	// tv_nsec must stay in the range [0, 999_999_999].
+	if (condtime->tv_nsec >= 1000000000L) {
+		condtime->tv_nsec -= 1000000000L;
+		++condtime->tv_sec;
+	}
+}
+
+
+#elif defined(MYTHREAD_C11)
+
+/////////////////////////
+// ISO C11 の threads.h //
+/////////////////////////
+
+// Nocturne：シグナルは無いので、糸を作る時に止めるものも無い。cnd_timedwait の期限は ISO C の
+// とおり TIME_UTC の絶対の時刻。
+
+#include <threads.h>
+#include <time.h>
+
+#define MYTHREAD_RET_TYPE int
+#define MYTHREAD_RET_VALUE 0
+
+typedef thrd_t mythread;
+typedef mtx_t mythread_mutex;
+typedef cnd_t mythread_cond;
+typedef struct timespec mythread_condtime;
+
+#define mythread_once(func) \
+	do { \
+		static once_flag once_ = ONCE_FLAG_INIT; \
+		call_once(&once_, &func); \
+	} while (0)
+
+static inline int
+mythread_create(mythread *thread, int (*func)(void *arg), void *arg)
+{
+	return thrd_create(thread, func, arg) != thrd_success;
+}
+
+static inline int
+mythread_join(mythread thread)
+{
+	return thrd_join(thread, NULL) != thrd_success;
+}
+
+static inline int
+mythread_mutex_init(mythread_mutex *mutex)
+{
+	return mtx_init(mutex, mtx_plain) != thrd_success;
+}
+
+static inline void
+mythread_mutex_destroy(mythread_mutex *mutex)
+{
+	mtx_destroy(mutex);
+}
+
+static inline void
+mythread_mutex_lock(mythread_mutex *mutex)
+{
+	int ret = mtx_lock(mutex);
+	assert(ret == thrd_success);
+	(void)ret;
+}
+
+static inline void
+mythread_mutex_unlock(mythread_mutex *mutex)
+{
+	int ret = mtx_unlock(mutex);
+	assert(ret == thrd_success);
+	(void)ret;
+}
+
+static inline int
+mythread_cond_init(mythread_cond *cond)
+{
+	return cnd_init(cond) != thrd_success;
+}
+
+static inline void
+mythread_cond_destroy(mythread_cond *cond)
+{
+	cnd_destroy(cond);
+}
+
+static inline void
+mythread_cond_signal(mythread_cond *cond)
+{
+	int ret = cnd_signal(cond);
+	assert(ret == thrd_success);
+	(void)ret;
+}
+
+static inline void
+mythread_cond_wait(mythread_cond *cond, mythread_mutex *mutex)
+{
+	int ret = cnd_wait(cond, mutex);
+	assert(ret == thrd_success);
+	(void)ret;
+}
+
+// 条件か期限まで待つ。期限が来たら 0 でない値を返す。
+static inline int
+mythread_cond_timedwait(mythread_cond *cond, mythread_mutex *mutex,
+		const mythread_condtime *condtime)
+{
+	int ret = cnd_timedwait(cond, mutex, condtime);
+	assert(ret == thrd_success || ret == thrd_timedout);
+	return ret != thrd_success;
+}
+
+// condtime を timeout_ms ミリ秒後の絶対の時刻にする。
+static inline void
+mythread_condtime_set(mythread_condtime *condtime, const mythread_cond *cond,
+		uint32_t timeout_ms)
+{
+	(void)cond;
+	timespec_get(condtime, TIME_UTC);
+	condtime->tv_sec += timeout_ms / 1000;
+	condtime->tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
 	if (condtime->tv_nsec >= 1000000000L) {
 		condtime->tv_nsec -= 1000000000L;
 		++condtime->tv_sec;
