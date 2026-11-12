@@ -20,7 +20,7 @@ use crate::{Archive, Header, PaxExtensions};
 /// This structure is a window into a portion of a borrowed archive which can
 /// be inspected. It acts as a file handle by implementing the Reader trait. An
 /// entry cannot be rewritten once inserted into an archive.
-pub struct Entry<'a, R: 'a + Read> {
+pub struct Entry<'a, R: Read> {
     fields: EntryFields<'a>,
     _ignored: marker::PhantomData<&'a Archive<R>>,
 }
@@ -283,7 +283,7 @@ impl<'a, R: Read> Read for Entry<'a, R> {
 }
 
 impl<'a> EntryFields<'a> {
-    pub fn from<R: Read>(entry: Entry<R>) -> EntryFields {
+    pub fn from<R: Read>(entry: Entry<'_, R>) -> EntryFields<'_> {
         entry.fields
     }
 
@@ -604,6 +604,15 @@ impl<'a> EntryFields<'a> {
                 ::std::os::windows::fs::symlink_file(src, dst)
             }
 
+            /// Nocturne にリンクは無い。
+            #[cfg(target_os = "nocturne")]
+            fn symlink(_src: &Path, _dst: &Path) -> io::Result<()> {
+                Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "Nocturne にリンクは無い",
+                ))
+            }
+
             #[cfg(all(unix, not(target_arch = "wasm32")))]
             fn symlink(src: &Path, dst: &Path) -> io::Result<()> {
                 ::std::os::unix::fs::symlink(src, dst)
@@ -771,7 +780,8 @@ impl<'a> EntryFields<'a> {
         }
 
         // Windows does not support posix numeric ownership IDs
-        #[cfg(any(windows, target_arch = "wasm32"))]
+        // Nocturne の持ち主は Nocturne の利用者の番号で、tar の uid と gid とは別のもの。
+        #[cfg(any(windows, target_arch = "wasm32", target_os = "nocturne"))]
         fn _set_ownerships(
             _: &Path,
             _: &Option<&mut std::fs::File>,
@@ -845,6 +855,18 @@ impl<'a> EntryFields<'a> {
             }
         }
 
+        /// Nocturne の項目には UNIX の mode も読むだけの印も無い：権限は持ち主と能力が決める。
+        #[cfg(target_os = "nocturne")]
+        fn _set_perms(
+            _: &Path,
+            _: Option<&mut std::fs::File>,
+            _: u32,
+            _: u32,
+            _: bool,
+        ) -> io::Result<()> {
+            Ok(())
+        }
+
         #[cfg(target_arch = "wasm32")]
         #[allow(unused_variables)]
         fn _set_perms(
@@ -895,8 +917,8 @@ impl<'a> EntryFields<'a> {
         }
         // Windows does not completely support posix xattrs
         // https://en.wikipedia.org/wiki/Extended_file_attributes#Windows_NT
-        #[cfg(any(windows, not(feature = "xattr"), target_arch = "wasm32"))]
-        fn set_xattrs(_: &mut EntryFields, _: &Path) -> io::Result<()> {
+        #[cfg(any(windows, not(feature = "xattr"), target_arch = "wasm32", target_os = "nocturne"))]
+        fn set_xattrs(_: &mut EntryFields<'_>, _: &Path) -> io::Result<()> {
             Ok(())
         }
     }

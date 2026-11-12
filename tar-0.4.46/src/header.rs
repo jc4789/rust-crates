@@ -20,7 +20,7 @@ use crate::EntryType;
 ///
 /// This value, chosen after careful deliberation, corresponds to _Jul 23, 2006_,
 /// which is the date of the first commit for what would become Rust.
-#[cfg(all(any(unix, windows), not(target_arch = "wasm32")))]
+#[cfg(any(all(any(unix, windows), not(target_arch = "wasm32")), target_os = "nocturne"))]
 pub const DETERMINISTIC_TIMESTAMP: u64 = 1153704088;
 
 pub(crate) const BLOCK_SIZE: u64 = 512;
@@ -839,6 +839,28 @@ impl Header {
         }
     }
 
+    /// Nocturne の項目には UNIX の mode も uid も無い：持ち主は 0、文書は 0o644、フォルダーは 0o755。
+    /// 項目は文書かフォルダーで、リンクも装置の項目も無い。
+    #[cfg(target_os = "nocturne")]
+    fn fill_platform_from(&mut self, meta: &fs::Metadata, mode: HeaderMode) {
+        self.set_uid(0);
+        self.set_gid(0);
+        self.set_mtime(match mode {
+            HeaderMode::Complete => meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs()),
+            HeaderMode::Deterministic => DETERMINISTIC_TIMESTAMP,
+        });
+        self.set_mode(if meta.is_dir() { 0o755 } else { 0o644 });
+        self.set_entry_type(if meta.is_dir() {
+            EntryType::dir()
+        } else {
+            EntryType::file()
+        });
+    }
+
     #[cfg(windows)]
     fn fill_platform_from(&mut self, meta: &fs::Metadata, mode: HeaderMode) {
         // There's no concept of a file mode on Windows, so do a best approximation here.
@@ -885,7 +907,7 @@ impl Header {
         });
     }
 
-    fn debug_fields(&self, b: &mut fmt::DebugStruct) {
+    fn debug_fields(&self, b: &mut fmt::DebugStruct<'_, '_>) {
         if let Ok(entry_size) = self.entry_size() {
             b.field("entry_size", &entry_size);
         }
@@ -932,7 +954,7 @@ impl Header {
 struct DebugAsOctal<T>(T);
 
 impl<T: fmt::Octal> fmt::Debug for DebugAsOctal<T> {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Octal::fmt(&self.0, f)
     }
 }
@@ -956,7 +978,7 @@ impl Clone for Header {
 }
 
 impl fmt::Debug for Header {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some(me) = self.as_ustar() {
             me.fmt(f)
         } else if let Some(me) = self.as_gnu() {
@@ -980,7 +1002,7 @@ impl OldHeader {
 }
 
 impl fmt::Debug for OldHeader {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut f = f.debug_struct("OldHeader");
         self.as_header().debug_fields(&mut f);
         f.finish()
@@ -1156,7 +1178,7 @@ impl UstarHeader {
 }
 
 impl fmt::Debug for UstarHeader {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut f = f.debug_struct("UstarHeader");
         self.as_header().debug_fields(&mut f);
         f.finish()
@@ -1341,7 +1363,7 @@ impl GnuHeader {
 }
 
 impl fmt::Debug for GnuHeader {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut f = f.debug_struct("GnuHeader");
         self.as_header().debug_fields(&mut f);
         if let Ok(atime) = self.atime() {
@@ -1359,7 +1381,7 @@ impl fmt::Debug for GnuHeader {
 struct DebugSparseHeaders<'a>(&'a [GnuSparseHeader]);
 
 impl<'a> fmt::Debug for DebugSparseHeaders<'a> {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut f = f.debug_list();
         for header in self.0 {
             if !header.is_empty() {
@@ -1412,7 +1434,7 @@ impl GnuSparseHeader {
 }
 
 impl fmt::Debug for GnuSparseHeader {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut f = f.debug_struct("GnuSparseHeader");
         if let Ok(offset) = self.offset() {
             f.field("offset", &offset);
@@ -1681,12 +1703,18 @@ fn ends_with_slash(p: &Path) -> bool {
     last == Some(b'/' as u16) || last == Some(b'\\' as u16)
 }
 
+/// Nocturne のパスの区切りは `\` と `/`。
+#[cfg(target_os = "nocturne")]
+fn ends_with_slash(p: &Path) -> bool {
+    matches!(p.as_os_str().as_encoded_bytes().last(), Some(b'/' | b'\\'))
+}
+
 #[cfg(all(unix, not(target_arch = "wasm32")))]
 fn ends_with_slash(p: &Path) -> bool {
     p.as_os_str().as_bytes().ends_with(b"/")
 }
 
-#[cfg(any(windows, target_arch = "wasm32"))]
+#[cfg(any(windows, target_arch = "wasm32", target_os = "nocturne"))]
 pub fn path2bytes(p: &Path) -> io::Result<Cow<'_, [u8]>> {
     p.as_os_str()
         .to_str()
@@ -1714,10 +1742,10 @@ pub fn path2bytes(p: &Path) -> io::Result<Cow<'_, [u8]>> {
     Ok(Cow::Borrowed(p.as_os_str().as_bytes()))
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "nocturne"))]
 /// On windows we cannot accept non-Unicode bytes because it
-/// is impossible to convert it to UTF-16.
-pub fn bytes2path(bytes: Cow<[u8]>) -> io::Result<Cow<Path>> {
+/// is impossible to convert it to UTF-16. Nocturne の名は UTF-8（ABI §3）。
+pub fn bytes2path(bytes: Cow<'_, [u8]>) -> io::Result<Cow<'_, Path>> {
     return match bytes {
         Cow::Borrowed(bytes) => {
             let s = str::from_utf8(bytes).map_err(|_| not_unicode(bytes))?;
@@ -1731,7 +1759,7 @@ pub fn bytes2path(bytes: Cow<[u8]>) -> io::Result<Cow<Path>> {
 
     fn not_unicode(v: &[u8]) -> io::Error {
         other(&format!(
-            "only Unicode paths are supported on Windows: {}",
+            "only Unicode paths are supported on Windows and Nocturne: {}",
             String::from_utf8_lossy(v)
         ))
     }
@@ -1739,7 +1767,7 @@ pub fn bytes2path(bytes: Cow<[u8]>) -> io::Result<Cow<Path>> {
 
 #[cfg(all(unix, not(target_arch = "wasm32")))]
 /// On unix this operation can never fail.
-pub fn bytes2path(bytes: Cow<[u8]>) -> io::Result<Cow<Path>> {
+pub fn bytes2path(bytes: Cow<'_, [u8]>) -> io::Result<Cow<'_, Path>> {
     use std::ffi::{OsStr, OsString};
 
     Ok(match bytes {
@@ -1749,7 +1777,7 @@ pub fn bytes2path(bytes: Cow<[u8]>) -> io::Result<Cow<Path>> {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub fn bytes2path(bytes: Cow<[u8]>) -> io::Result<Cow<Path>> {
+pub fn bytes2path(bytes: Cow<'_, [u8]>) -> io::Result<Cow<'_, Path>> {
     Ok(match bytes {
         Cow::Borrowed(bytes) => {
             Cow::Borrowed(Path::new(str::from_utf8(bytes).map_err(invalid_utf8)?))
