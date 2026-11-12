@@ -345,11 +345,12 @@ impl Client {
         Ok(unsafe { len.assume_init() } as usize)
     }
 
-    pub fn configure(&self, cmd: &mut Command) {
+    /// 子へ fd を渡す形にし、子から見た jobserver の形を答える。
+    pub fn configure(&self, cmd: &mut Command) -> String {
         if matches!(self.creation_arg, ClientCreationArg::Fifo { .. }) {
             // We `File::open`ed it when inheriting from environment,
             // so no need to set cloexec for fifo.
-            return;
+            return self.string_arg();
         }
         // Here we basically just want to say that in the child process
         // we'll configure the read/write file descriptors to *not* be
@@ -364,6 +365,7 @@ impl Client {
                 Ok(())
             });
         }
+        self.string_arg()
     }
 }
 
