@@ -66,8 +66,10 @@ pub fn from_creation_time(meta: &fs::Metadata) -> Option<FileTime> {
     meta.created().map(|i| i.into()).ok()
 }
 
-pub fn open(path: &Path) -> io::Result<fs::File> {
+pub fn set_times(path: &Path, times: fs::FileTimes) -> io::Result<()> {
     // Try a read-only open, but if that fails try a write-only open, and if
     // that fails then give up.
-    fs::File::open(path).or_else(|_| fs::OpenOptions::new().write(true).open(path))
+    fs::File::open(path)
+        .or_else(|_| fs::OpenOptions::new().write(true).open(path))?
+        .set_times(times)
 }

@@ -8,11 +8,12 @@ use std::path::Path;
 const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x2000000;
 const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x200000;
 
-pub fn open(p: &Path) -> io::Result<fs::File> {
+pub fn set_times(p: &Path, times: fs::FileTimes) -> io::Result<()> {
     OpenOptions::new()
         .write(true)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(p)
+        .open(p)?
+        .set_times(times)
 }
 
 pub fn set_symlink_file_times(p: &Path, atime: FileTime, mtime: FileTime) -> io::Result<()> {

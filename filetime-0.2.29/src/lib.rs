@@ -47,6 +47,9 @@ cfg_if::cfg_if! {
     } else if #[cfg(windows)] {
         #[path = "windows.rs"]
         mod imp;
+    } else if #[cfg(target_os = "nocturne")] {
+        #[path = "nocturne.rs"]
+        mod imp;
     } else if #[cfg(all(target_family = "wasm", not(target_os = "emscripten")))] {
         #[path = "wasm.rs"]
         mod imp;
@@ -217,7 +220,7 @@ impl FileTime {
 }
 
 impl fmt::Display for FileTime {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}.{:09}s", self.seconds, self.nanos)
     }
 }
@@ -248,7 +251,8 @@ pub fn set_file_times<P>(p: P, atime: FileTime, mtime: FileTime) -> io::Result<(
 where
     P: AsRef<Path>,
 {
-    imp::open(p.as_ref())?.set_times(
+    imp::set_times(
+        p.as_ref(),
         fs::FileTimes::new()
             .set_accessed(atime.into())
             .set_modified(mtime.into()),
@@ -302,7 +306,7 @@ pub fn set_file_mtime<P>(p: P, mtime: FileTime) -> io::Result<()>
 where
     P: AsRef<Path>,
 {
-    imp::open(p.as_ref())?.set_times(fs::FileTimes::new().set_modified(mtime.into()))
+    imp::set_times(p.as_ref(), fs::FileTimes::new().set_modified(mtime.into()))
 }
 
 /// Set the last access time for a file on the filesystem.
@@ -319,7 +323,7 @@ pub fn set_file_atime<P>(p: P, atime: FileTime) -> io::Result<()>
 where
     P: AsRef<Path>,
 {
-    imp::open(p.as_ref())?.set_times(fs::FileTimes::new().set_accessed(atime.into()))
+    imp::set_times(p.as_ref(), fs::FileTimes::new().set_accessed(atime.into()))
 }
 
 #[cfg(test)]

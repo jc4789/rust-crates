@@ -19,6 +19,6 @@ pub fn from_creation_time(_meta: &fs::Metadata) -> Option<FileTime> {
     unimplemented!()
 }
 
-pub fn open(path: &Path) -> io::Result<fs::File> {
-    fs::File::open(path)
+pub fn set_times(path: &Path, times: fs::FileTimes) -> io::Result<()> {
+    fs::File::open(path)?.set_times(times)
 }
