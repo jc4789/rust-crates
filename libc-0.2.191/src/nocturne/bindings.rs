@@ -68,7 +68,7 @@ pub const N_ERR_PROTOCOL: u32 = 33;
 pub const N_ERR_WRONG_GENERATION: u32 = 34;
 pub const N_RESULT_CODES: u32 = 35;
 pub const N_ENTRY_SLOT_BYTES: u32 = 16;
-pub const N_ABI_GENERATION: u32 = 18;
+pub const N_ABI_GENERATION: u32 = 19;
 pub const N_KIND_DOCUMENT: u32 = 1;
 pub const N_KIND_FOLDER: u32 = 2;
 pub const N_KIND_CHANNEL: u32 = 3;
@@ -157,6 +157,9 @@ pub const N_HAL_CALL_IN_MAX: u32 = 65536;
 pub const N_HAL_CALL_OUT_MAX: u32 = 1048576;
 pub const N_HAL_POWER_SUSPEND: u32 = 1;
 pub const N_HAL_POWER_RESUME: u32 = 2;
+pub const N_HAL_FAULT_GONE: u32 = 3;
+pub const N_HAL_FAULT_RECOVERABLE: u32 = 4;
+pub const N_HAL_FAULT_FATAL: u32 = 5;
 pub const N_HAL_POWER_TO_SLEEP: u32 = 16;
 pub const N_HAL_POWER_TO_IMAGE: u32 = 32;
 pub const N_HAL_POWER_TO_OFF: u32 = 48;
@@ -320,8 +323,8 @@ pub const N_HAL_GPIO_INTERRUPT: u32 = 4;
 pub const N_HAL_GPIO_EDGE: u32 = 8;
 pub const N_HAL_GPIO_WAKE: u32 = 16;
 pub const N_HAL_REACH_PHYSICAL: u32 = 1;
-pub const N_HAL_REACH_GUESTS: u32 = 2;
-pub const N_HAL_REACH_UNCONFIRMED: u32 = 4;
+pub const N_HAL_REACH_UNCONFIRMED: u32 = 2;
+pub const N_HAL_REACH_INTERRUPTS: u32 = 4;
 pub const N_HAL_CPU_ANY: u32 = 4294967295;
 pub const N_HAL_PEER_READ: u32 = 1;
 pub const N_HAL_PEER_WRITE: u32 = 2;
@@ -338,8 +341,7 @@ pub const N_PROP_PCI_VIRTUAL: u32 = 1885563144;
 pub const N_PCI_CALL_INFO: u32 = 1;
 pub const N_PCI_CALL_CONFIG_READ: u32 = 2;
 pub const N_PCI_CALL_CONFIG_WRITE: u32 = 3;
-pub const N_PCI_NEEDS_RECOVERY: u32 = 2;
-pub const N_PCI_HAS_UPSTREAM: u32 = 4;
+pub const N_PCI_HAS_UPSTREAM: u32 = 1;
 pub const N_PCI_BAR_MEMORY: u32 = 1;
 pub const N_PCI_BAR_64BIT: u32 = 2;
 pub const N_PCI_BAR_PREFETCH: u32 = 4;
@@ -1299,6 +1301,22 @@ impl Default for n_cpuinfo {
 const _: () = ::core::assert!(::core::mem::size_of::<n_cpuinfo>() == 40 && ::core::mem::align_of::<n_cpuinfo>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct n_cpu_interrupts {
+    pub stray: u64,
+    pub unused_source: u64,
+    pub send_unaccepted: u64,
+    pub receive_unaccepted: u64,
+    pub illegal_vector: u64,
+    pub illegal_register: u64,
+}
+impl Default for n_cpu_interrupts {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_cpu_interrupts>() == 48 && ::core::mem::align_of::<n_cpu_interrupts>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct n_acpi_value {
     pub type_: u32,
     pub length: u32,
@@ -1852,10 +1870,6 @@ pub type n_display_event_kind = crate::c_uint;
 pub const N_DISPLAY_EVENT_DONE: n_display_event_kind = 1;
 pub const N_DISPLAY_EVENT_VBLANK: n_display_event_kind = 2;
 pub const N_DISPLAY_EVENT_LOST: n_display_event_kind = 3;
-pub type n_boot_screen_op = crate::c_uint;
-pub const N_BOOT_SCREEN_HOLD: n_boot_screen_op = 0;
-pub const N_BOOT_SCREEN_RESUME: n_boot_screen_op = 1;
-pub const N_BOOT_SCREEN_LOST: n_boot_screen_op = 2;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_display_event {
@@ -2798,6 +2812,32 @@ pub const N_HAL_RUNNING: n_hal_state = 2;
 pub const N_HAL_FAILED: n_hal_state = 3;
 pub const N_HAL_DETACHING: n_hal_state = 4;
 pub const N_HAL_REMOVED: n_hal_state = 5;
+pub const N_HAL_WAITING: n_hal_state = 6;
+pub const N_HAL_RECOVERING: n_hal_state = 7;
+pub const N_HAL_UNRECOVERED: n_hal_state = 8;
+pub const N_HAL_HELD: n_hal_state = 9;
+pub const N_HAL_REFUSED: n_hal_state = 10;
+pub type n_hal_why = crate::c_uint;
+pub const N_HAL_WHY_NONE: n_hal_why = 0;
+pub const N_HAL_WHY_BUS_BUSY: n_hal_why = 1;
+pub const N_HAL_WHY_GROUP_CLAIM: n_hal_why = 2;
+pub const N_HAL_WHY_GROUP_KERNEL: n_hal_why = 3;
+pub const N_HAL_WHY_RESETTING: n_hal_why = 4;
+pub const N_HAL_WHY_INITIALIZING: n_hal_why = 5;
+pub const N_HAL_WHY_PAUSED: n_hal_why = 6;
+pub const N_HAL_WHY_NO_RESET: n_hal_why = 7;
+pub const N_HAL_WHY_SCOPE_HOLDER: n_hal_why = 8;
+pub const N_HAL_WHY_FIRMWARE_SLOT: n_hal_why = 9;
+pub const N_HAL_WHY_MACHINE_BELOW: n_hal_why = 10;
+pub const N_HAL_WHY_NO_ANSWER: n_hal_why = 11;
+pub const N_HAL_WHY_RESET_NO_EFFECT: n_hal_why = 12;
+pub const N_HAL_WHY_FIRMWARE_HELD: n_hal_why = 13;
+pub const N_HAL_WHY_DMA_UNSAFE: n_hal_why = 14;
+pub type n_hal_start = crate::c_uint;
+pub const N_HAL_START_FIRMWARE: n_hal_start = 0;
+pub const N_HAL_START_STOPPED: n_hal_start = 1;
+pub const N_HAL_START_AFTER_FUNCTION_RESET: n_hal_start = 2;
+pub const N_HAL_START_AFTER_BUS_RESET: n_hal_start = 3;
 pub type n_hal_power = crate::c_uint;
 pub const N_HAL_D0: n_hal_power = 0;
 pub const N_HAL_D3HOT: n_hal_power = 1;
@@ -2805,6 +2845,11 @@ pub const N_HAL_D3COLD: n_hal_power = 2;
 pub type n_hal_layer_place = crate::c_uint;
 pub const N_HAL_LAYER_UPPER: n_hal_layer_place = 1;
 pub const N_HAL_LAYER_LOWER: n_hal_layer_place = 2;
+pub type n_hal_interrupt_way = crate::c_uint;
+pub const N_HAL_IRQ_MESSAGE: n_hal_interrupt_way = 0;
+pub const N_HAL_IRQ_LINE: n_hal_interrupt_way = 1;
+pub const N_HAL_IRQ_GPIO: n_hal_interrupt_way = 2;
+pub const N_HAL_IRQ_CHILD: n_hal_interrupt_way = 3;
 #[repr(C, align(8))]
 #[derive(Debug, Copy, Clone)]
 pub struct n_hal_device {
@@ -2822,18 +2867,22 @@ pub struct n_hal_device {
     pub depend_count: u32,
     pub connection_count: u32,
     pub layer_count: u32,
+    pub interrupt_count: u32,
     pub byte_count: u32,
     pub name_at: u32,
     pub location_at: u32,
     pub driver_at: u32,
     pub reach: u32,
+    pub why: u32,
+    pub why_device: u32,
+    pub reserved: u32,
 }
 impl Default for n_hal_device {
     fn default() -> Self {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_hal_device>() == 80 && ::core::mem::align_of::<n_hal_device>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_hal_device>() == 96 && ::core::mem::align_of::<n_hal_device>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_hal_interrupt_want {
@@ -2900,6 +2949,8 @@ pub struct n_hal_pci_info {
     pub link_width_max: u8,
     pub dma_bits: u32,
     pub reach: u32,
+    pub start: u32,
+    pub reserved: u32,
     pub bar: [n_hal_pci_bar; 6],
 }
 impl Default for n_hal_pci_info {
@@ -2907,7 +2958,7 @@ impl Default for n_hal_pci_info {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_hal_pci_info>() == 192 && ::core::mem::align_of::<n_hal_pci_info>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_hal_pci_info>() == 200 && ::core::mem::align_of::<n_hal_pci_info>() == 8);
 pub type n_usb_speed = crate::c_uint;
 pub const N_USB_LOW: n_usb_speed = 0;
 pub const N_USB_FULL: n_usb_speed = 1;
@@ -3877,10 +3928,11 @@ unsafe extern "C" {
     pub fn n_app_children(ids: *mut i64, max: usize) -> n_result;
     pub fn n_thread_state(thread: crate::c_int) -> n_result;
     pub fn n_hal_claim(cap: n_handle, device: u32, driver: *const crate::c_char) -> n_handle;
+    pub fn n_hal_end_dirty(claim: n_handle) -> n_result;
     pub fn n_hal_claim_resources(claim: n_handle, out: *mut n_hal_resource, max: usize) -> n_result;
     pub fn n_hal_map(claim: n_handle, slot: u32) -> n_handle;
     pub fn n_hal_interrupts(claim: n_handle, wants: *const n_hal_interrupt_want, count: u32) -> n_result;
-    pub fn n_hal_interrupt_take(claim: n_handle, bits: *mut u64, words: u32, deadline: u64) -> n_result;
+    pub fn n_hal_interrupt_take(claim: n_handle, deadline: u64, settled: *const u64, bits: *mut u64, words: u32) -> n_result;
     pub fn n_hal_bus_call(claim: n_handle, op: u32, in_: *const crate::c_void, in_size: usize, out: *mut crate::c_void, out_size: usize) -> n_result;
     pub fn n_hal_offer(claim: n_handle, kind: u32, instance: u32, label: *const crate::c_char) -> n_result;
     pub fn n_hal_offer_withdraw(claim: n_handle, kind: u32, instance: u32) -> n_result;
@@ -3901,7 +3953,6 @@ unsafe extern "C" {
     pub fn n_display_driver_take(driver: n_handle, out: *mut n_display_request, bytes: usize, deadline: u64) -> n_result;
     pub fn n_display_driver_answer(driver: n_handle, number: u64, result: n_result, place: *const n_display_buffer_place) -> n_result;
     pub fn n_display_driver_events(driver: n_handle, events: *const n_display_event, count: usize) -> n_result;
-    pub fn n_display_boot_screen(claim: n_handle, op: u32) -> n_result;
     pub fn n_hid_add(claim: n_handle, info: *const n_hid_device_info) -> n_handle;
     pub fn n_hid_reports(hid: n_handle, reports: *const crate::c_void, bytes: usize) -> n_result;
     pub fn n_hid_take(hid: n_handle, out: *mut n_hid_request, bytes: usize, deadline: u64) -> n_result;
@@ -3999,6 +4050,7 @@ unsafe extern "C" {
     pub fn n_processes(out: *mut *mut n_procinfo) -> n_result;
     pub fn n_machine_info(si: *mut n_sysinfo) -> n_result;
     pub fn cpu_info(info: *mut n_cpuinfo) -> n_result;
+    pub fn n_cpu_interrupts(out: *mut n_cpu_interrupts, max: u32) -> n_result;
     pub fn thread_create(fn_: ::core::option::Option<unsafe extern "C" fn(*mut crate::c_void)>, arg: *mut crate::c_void) -> n_result;
     pub fn thread_create_sized(fn_: ::core::option::Option<unsafe extern "C" fn(*mut crate::c_void)>, arg: *mut crate::c_void, stack_bytes: usize) -> n_result;
     pub fn thread_join(tid: crate::c_int) -> n_result;
@@ -4727,10 +4779,11 @@ pub mod signatures {
     pub type n_app_children = unsafe extern "C" fn(*mut i64, usize) -> n_result;
     pub type n_thread_state = unsafe extern "C" fn(crate::c_int) -> n_result;
     pub type n_hal_claim = unsafe extern "C" fn(n_handle, u32, *const crate::c_char) -> n_handle;
+    pub type n_hal_end_dirty = unsafe extern "C" fn(n_handle) -> n_result;
     pub type n_hal_claim_resources = unsafe extern "C" fn(n_handle, *mut n_hal_resource, usize) -> n_result;
     pub type n_hal_map = unsafe extern "C" fn(n_handle, u32) -> n_handle;
     pub type n_hal_interrupts = unsafe extern "C" fn(n_handle, *const n_hal_interrupt_want, u32) -> n_result;
-    pub type n_hal_interrupt_take = unsafe extern "C" fn(n_handle, *mut u64, u32, u64) -> n_result;
+    pub type n_hal_interrupt_take = unsafe extern "C" fn(n_handle, u64, *const u64, *mut u64, u32) -> n_result;
     pub type n_hal_bus_call = unsafe extern "C" fn(n_handle, u32, *const crate::c_void, usize, *mut crate::c_void, usize) -> n_result;
     pub type n_hal_offer = unsafe extern "C" fn(n_handle, u32, u32, *const crate::c_char) -> n_result;
     pub type n_hal_offer_withdraw = unsafe extern "C" fn(n_handle, u32, u32) -> n_result;
@@ -4751,7 +4804,6 @@ pub mod signatures {
     pub type n_display_driver_take = unsafe extern "C" fn(n_handle, *mut n_display_request, usize, u64) -> n_result;
     pub type n_display_driver_answer = unsafe extern "C" fn(n_handle, u64, n_result, *const n_display_buffer_place) -> n_result;
     pub type n_display_driver_events = unsafe extern "C" fn(n_handle, *const n_display_event, usize) -> n_result;
-    pub type n_display_boot_screen = unsafe extern "C" fn(n_handle, u32) -> n_result;
     pub type n_hid_add = unsafe extern "C" fn(n_handle, *const n_hid_device_info) -> n_handle;
     pub type n_hid_reports = unsafe extern "C" fn(n_handle, *const crate::c_void, usize) -> n_result;
     pub type n_hid_take = unsafe extern "C" fn(n_handle, *mut n_hid_request, usize, u64) -> n_result;
@@ -4848,6 +4900,7 @@ pub mod signatures {
     pub type n_processes = unsafe extern "C" fn(*mut *mut n_procinfo) -> n_result;
     pub type n_machine_info = unsafe extern "C" fn(*mut n_sysinfo) -> n_result;
     pub type cpu_info = unsafe extern "C" fn(*mut n_cpuinfo) -> n_result;
+    pub type n_cpu_interrupts = unsafe extern "C" fn(*mut super::n_cpu_interrupts, u32) -> n_result;
     pub type thread_create = unsafe extern "C" fn(::core::option::Option<unsafe extern "C" fn(*mut crate::c_void)>, *mut crate::c_void) -> n_result;
     pub type thread_create_sized = unsafe extern "C" fn(::core::option::Option<unsafe extern "C" fn(*mut crate::c_void)>, *mut crate::c_void, usize) -> n_result;
     pub type thread_join = unsafe extern "C" fn(crate::c_int) -> n_result;
