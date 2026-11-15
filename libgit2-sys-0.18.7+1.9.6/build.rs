@@ -215,6 +215,8 @@ The build is now aborting. To disable, unset the variable or use `LIBGIT2_NO_VEN
                 features.extend(["GIT_NSEC", "GIT_NSEC_MTIM"]);
             }
             if target_os == "linux" && target_env == "gnu" {
+                // glibc は GNU の形の qsort_r を _GNU_SOURCE の下で宣言する（libgit2 の cmake/DefaultCFlags.cmake と同じ定義）。
+                cfg.define("_GNU_SOURCE", None);
                 features.push("GIT_QSORT_GNU");
             }
             if target_os == "solaris" || target_os == "illumos" {
