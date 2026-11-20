@@ -68,7 +68,7 @@ pub const N_ERR_PROTOCOL: u32 = 33;
 pub const N_ERR_WRONG_GENERATION: u32 = 34;
 pub const N_RESULT_CODES: u32 = 35;
 pub const N_ENTRY_SLOT_BYTES: u32 = 16;
-pub const N_ABI_GENERATION: u32 = 20;
+pub const N_ABI_GENERATION: u32 = 22;
 pub const N_KIND_DOCUMENT: u32 = 1;
 pub const N_KIND_FOLDER: u32 = 2;
 pub const N_KIND_CHANNEL: u32 = 3;
@@ -91,6 +91,12 @@ pub const N_KIND_AUDIO_PORT: u32 = 20;
 pub const N_KIND_NET_DRIVER: u32 = 21;
 pub const N_KIND_L2: u32 = 22;
 pub const N_KIND_HAL_PEER: u32 = 23;
+pub const N_KIND_GPU_ADAPTER: u32 = 24;
+pub const N_KIND_GPU_FENCE: u32 = 25;
+pub const N_KIND_GPU_POINT: u32 = 26;
+pub const N_KIND_GPU_BUFFER: u32 = 27;
+pub const N_KIND_RENDERER: u32 = 28;
+pub const N_KIND_CODE: u32 = 29;
 pub const N_WATCH_NAME: u32 = 1;
 pub const N_WATCH_FOLDER: u32 = 2;
 pub const N_WATCH_CHANGES_MAX: u32 = 4294967295;
@@ -133,7 +139,12 @@ pub const N_EVENT_ACPI_NOTIFY: u32 = 256;
 pub const N_EVENT_WATCHABLE: u32 = 463;
 pub const N_MEMORY_READ: u32 = 1;
 pub const N_MEMORY_READ_WRITE: u32 = 2;
-pub const N_MEMORY_READ_EXECUTE: u32 = 3;
+pub const N_MEMORY_NONE: u32 = 4;
+pub const N_RESERVE_WRITE_RECORD: u32 = 1;
+pub const N_WRITTEN_RESET: u32 = 1;
+pub const N_CODE_TEXT: u32 = 1;
+pub const N_CODE_CONSTANT: u32 = 2;
+pub const N_CODE_DATA: u32 = 3;
 pub const N_NS_PER_US: u64 = 1000;
 pub const N_NS_PER_MS: u64 = 1000000;
 pub const N_NS_PER_S: u64 = 1000000000;
@@ -181,7 +192,6 @@ pub const N_ACPI_PARENT: u32 = 4294967294;
 pub const N_ACPI_ARGS_MAX: u32 = 7;
 pub const N_ACPI_DATA_MAX: u32 = 65536;
 pub const N_ACPI_OUT_MAX: u32 = 1048576;
-pub const N_DITHER_BAYER_4X4: u64 = 6737263767405240960;
 pub const N_DISPLAY_MODE_PREFERRED: u32 = 1;
 pub const N_DISPLAY_MODE_NATIVE: u32 = 2;
 pub const N_DISPLAY_MODE_VRR: u32 = 4;
@@ -191,13 +201,13 @@ pub const N_DISPLAY_STATE_CONNECTED: u32 = 1;
 pub const N_DISPLAY_STATE_ON: u32 = 2;
 pub const N_DISPLAY_STATE_PRIMARY: u32 = 4;
 pub const N_DISPLAY_STATE_BACKLIGHT: u32 = 8;
-pub const N_DISPLAY_STATE_DITHERABLE: u32 = 16;
 pub const N_DISPLAY_STATE_DEEP: u32 = 32;
 pub const N_DISPLAY_BRIGHTNESS_MAX: u32 = 1000;
 pub const N_ARRANGE_PLACED: u32 = 1;
 pub const N_ARRANGE_PRIMARY: u32 = 2;
 pub const N_DISPLAY_SCALE_MIN: u32 = 100;
 pub const N_DISPLAY_SCALE_MAX: u32 = 1000;
+pub const N_WIN_SUBMIT_LATEST: u32 = 1;
 pub const N_WIN_SURFACES_MAX: u32 = 8;
 pub const N_WIN_SIZE_MAX: u32 = 16384;
 pub const N_POINTER_IMAGE_MAX: u32 = 256;
@@ -223,8 +233,16 @@ pub const N_DISPLAY_LINK_FIXED: u32 = 2;
 pub const N_DISPLAY_LINK_YCBCR420: u32 = 4;
 pub const N_DISPLAY_COMMIT_TEST: u32 = 1;
 pub const N_DISPLAY_COMMIT_MODESET: u32 = 2;
+pub const N_DISPLAY_COMMIT_VARIABLE: u32 = 4;
 pub const N_DISPLAY_BUFFER_CONTIGUOUS: u32 = 1;
 pub const N_DISPLAY_BACKLIGHT_READ: u32 = 4294967295;
+pub const N_RENDER_PATIENCE_NS: u64 = 1000000000;
+pub const N_RENDER_OUTPUTS_MAX: u32 = 4;
+pub const N_GPU_DISPLAY: u32 = 1;
+pub const N_GPU_CPU_DRIVER: &[u8; 19] = b"vulkan-cpu.library\0";
+pub const N_GPU_DRIVER_ABI: u32 = 3;
+pub const N_GPU_SURFACE_WINDOW: u32 = 16;
+pub const N_GPU_LAYOUT_LINEAR: u64 = 0;
 pub const N_NET_ADAPTER_PRESENT: u32 = 1;
 pub const N_NET_ADAPTER_LINK: u32 = 2;
 pub const N_NET_ADAPTER_LOOPBACK: u32 = 4;
@@ -678,6 +696,9 @@ pub const FP_SUBNORMAL: u32 = 3;
 pub const FP_NORMAL: u32 = 4;
 pub const FP_ILOGB0: i32 = -2147483648;
 pub const FP_ILOGBNAN: i32 = -2147483648;
+pub const MATH_ERRNO: u32 = 1;
+pub const MATH_ERREXCEPT: u32 = 2;
+pub const math_errhandling: u32 = 2;
 pub const __STDC_VERSION_SETJMP_H__: i64 = 202311;
 pub const SIGABRT: u32 = 1;
 pub const SIGFPE: u32 = 2;
@@ -966,7 +987,8 @@ pub const N_CAP_NETWORK: n_cap = 10;
 pub const N_CAP_CLOCK: n_cap = 11;
 pub const N_CAP_DISPLAY: n_cap = 12;
 pub const N_CAP_AUDIO_DEVICE: n_cap = 13;
-pub const N_CAP_COUNT: n_cap = 14;
+pub const N_CAP_RENDERER: n_cap = 14;
+pub const N_CAP_COUNT: n_cap = 15;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_image {
@@ -1240,6 +1262,51 @@ impl Default for n_event {
     }
 }
 const _: () = ::core::assert!(::core::mem::size_of::<n_event>() == 24 && ::core::mem::align_of::<n_event>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct n_code_segment {
+    pub offset: u64,
+    pub bytes: u64,
+    pub content: *const crate::c_void,
+    pub content_bytes: u64,
+    pub kind: u32,
+    pub reserved: u32,
+}
+impl Default for n_code_segment {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_code_segment>() == 40 && ::core::mem::align_of::<n_code_segment>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct n_code_table {
+    pub offset: u64,
+    pub bytes: u64,
+}
+impl Default for n_code_table {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_code_table>() == 16 && ::core::mem::align_of::<n_code_table>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct n_code_install {
+    pub segments: *const n_code_segment,
+    pub segment_count: u64,
+    pub faults: n_code_table,
+    pub unwind: n_code_table,
+    pub entries: n_code_table,
+    pub names: n_code_table,
+    pub text: n_code_table,
+}
+impl Default for n_code_install {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_code_install>() == 96 && ::core::mem::align_of::<n_code_install>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_procinfo {
@@ -1615,6 +1682,39 @@ pub const N_DISPLAY_RANGE_FULL: n_display_range = 0;
 pub const N_DISPLAY_RANGE_LIMITED: n_display_range = 1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct n_win_surface {
+    pub memory: i32,
+    pub width: u32,
+    pub height: u32,
+    pub pitch: u32,
+    pub offset: u64,
+}
+impl Default for n_win_surface {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_win_surface>() == 24 && ::core::mem::align_of::<n_win_surface>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct n_win_info {
+    pub width: u32,
+    pub height: u32,
+    pub flags: u32,
+    pub surfaces: u32,
+    pub format: u32,
+    pub transfer: u32,
+    pub primaries: u32,
+    pub adapter: u32,
+}
+impl Default for n_win_info {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_win_info>() == 32 && ::core::mem::align_of::<n_win_info>() == 4);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct n_win_pointer {
     pub shape: u32,
     pub width: u32,
@@ -1674,13 +1774,14 @@ pub struct n_display_plane_info {
     pub max_height: u32,
     pub flags: u32,
     pub import_formats: u32,
+    pub gpu_formats: u32,
 }
 impl Default for n_display_plane_info {
     fn default() -> Self {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_display_plane_info>() == 24 && ::core::mem::align_of::<n_display_plane_info>() == 4);
+const _: () = ::core::assert!(::core::mem::size_of::<n_display_plane_info>() == 28 && ::core::mem::align_of::<n_display_plane_info>() == 4);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_display_head_info {
@@ -1765,6 +1866,7 @@ pub const N_DISPLAY_REQUEST_BUFFER_CREATE: n_display_request_kind = 2;
 pub const N_DISPLAY_REQUEST_BUFFER_DESTROY: n_display_request_kind = 3;
 pub const N_DISPLAY_REQUEST_BUFFER_IMPORT: n_display_request_kind = 4;
 pub const N_DISPLAY_REQUEST_BACKLIGHT: n_display_request_kind = 5;
+pub const N_DISPLAY_REQUEST_BUFFER_GPU: n_display_request_kind = 6;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_display_commit {
@@ -1803,13 +1905,15 @@ pub struct n_display_buffer {
     pub format: u32,
     pub flags: u32,
     pub pages: u64,
+    pub gpu: i32,
+    pub reserved: u32,
 }
 impl Default for n_display_buffer {
     fn default() -> Self {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_display_buffer>() == 32 && ::core::mem::align_of::<n_display_buffer>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_display_buffer>() == 40 && ::core::mem::align_of::<n_display_buffer>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_display_backlight {
@@ -1884,6 +1988,24 @@ impl Default for n_display_event {
     }
 }
 const _: () = ::core::assert!(::core::mem::size_of::<n_display_event>() == 24 && ::core::mem::align_of::<n_display_event>() == 8);
+pub type n_render_request_kind = crate::c_uint;
+pub const N_RENDER_REQUEST_SCREEN: n_render_request_kind = 1;
+pub const N_RENDER_REQUEST_SURFACE: n_render_request_kind = 2;
+pub const N_RENDER_REQUEST_SURFACE_GONE: n_render_request_kind = 3;
+pub const N_RENDER_REQUEST_FRAME: n_render_request_kind = 4;
+pub const N_RENDER_REQUEST_READ: n_render_request_kind = 5;
+pub type n_render_surface_kind = crate::c_uint;
+pub const N_RENDER_SURFACE_MEMORY: n_render_surface_kind = 0;
+pub const N_RENDER_SURFACE_GPU: n_render_surface_kind = 1;
+pub type n_render_blend = crate::c_uint;
+pub const N_RENDER_COPY: n_render_blend = 0;
+pub const N_RENDER_ALPHA: n_render_blend = 1;
+pub type n_render_output_kind = crate::c_uint;
+pub const N_RENDER_OUTPUT_MEMORY: n_render_output_kind = 0;
+pub const N_RENDER_OUTPUT_GPU: n_render_output_kind = 1;
+pub type n_gpu_priority = crate::c_uint;
+pub const N_GPU_PRIORITY_APPLICATION: n_gpu_priority = 0;
+pub const N_GPU_PRIORITY_COMPOSITOR: n_gpu_priority = 1;
 pub type n_net_family = crate::c_uint;
 pub const N_NET_ANY: n_net_family = 0;
 pub const N_NET_IPV4: n_net_family = 4;
@@ -2514,8 +2636,7 @@ pub const N_AUDIO_KEY_COUNT: n_audio_key = 8;
 pub type n_display_key = crate::c_uint;
 pub const N_DISPLAY_KEY_COUNT: n_display_key = 0;
 pub type n_window_key = crate::c_uint;
-pub const N_WINDOW_SMOOTH_GRADIENTS: n_window_key = 0;
-pub const N_WINDOW_KEY_COUNT: n_window_key = 1;
+pub const N_WINDOW_KEY_COUNT: n_window_key = 0;
 pub type n_input_key = crate::c_uint;
 pub const N_INPUT_POINTER_SPEED: n_input_key = 0;
 pub const N_INPUT_POINTER_ACCEL: n_input_key = 1;
@@ -3014,11 +3135,26 @@ impl Default for gfx_mask_clip {
 const _: () = ::core::assert!(::core::mem::size_of::<gfx_mask_clip>() == 56 && ::core::mem::align_of::<gfx_mask_clip>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct gfx_encode {
+    pub rgb10: ::core::option::Option<unsafe extern "C" fn(*mut gfx_encode, u32) -> u32>,
+    pub mix: *const u16,
+    pub code: *const u16,
+}
+impl Default for gfx_encode {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<gfx_encode>() == 24 && ::core::mem::align_of::<gfx_encode>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct canvas_t {
     pub px: *mut u32,
     pub w: crate::c_int,
     pub h: crate::c_int,
     pub pitch: crate::c_int,
+    pub format: u32,
+    pub encode: *mut gfx_encode,
     pub cx0: crate::c_int,
     pub cy0: crate::c_int,
     pub cx1: crate::c_int,
@@ -3030,7 +3166,7 @@ impl Default for canvas_t {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<canvas_t>() == 48 && ::core::mem::align_of::<canvas_t>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<canvas_t>() == 56 && ::core::mem::align_of::<canvas_t>() == 8);
 pub type n_handle = i32;
 pub type n_result = i64;
 #[repr(C)]
@@ -3150,7 +3286,7 @@ impl Default for window {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<window>() == 2512 && ::core::mem::align_of::<window>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<window>() == 2520 && ::core::mem::align_of::<window>() == 8);
 pub type window_t = window;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3855,9 +3991,16 @@ pub struct __va_list_tag {
 }
 unsafe extern "C" {
     pub fn malloc_usage(heap: *mut usize, used: *mut usize);
-    pub fn n_memory_reserve(bytes: usize, access: crate::c_int, memory: *mut *mut crate::c_void) -> n_result;
-    pub fn n_memory_release(addr: *mut crate::c_void, bytes: usize) -> n_result;
+    pub fn n_memory_reserve(bytes: usize, align: usize, access: crate::c_int, flags: u32, memory: *mut *mut crate::c_void) -> n_result;
+    pub fn n_memory_commit(addr: *mut crate::c_void, bytes: usize, access: crate::c_int) -> n_result;
+    pub fn n_memory_decommit(addr: *mut crate::c_void, bytes: usize) -> n_result;
     pub fn n_memory_protect(addr: *mut crate::c_void, bytes: usize, access: crate::c_int) -> n_result;
+    pub fn n_memory_written(addr: *mut crate::c_void, bytes: usize, bits: *mut u64, flags: u32) -> n_result;
+    pub fn n_memory_release(addr: *mut crate::c_void, bytes: usize) -> n_result;
+    pub fn n_code_create(reservation: *mut crate::c_void, bytes: usize, code: *mut n_handle) -> n_result;
+    pub fn n_code_install(code: n_handle, install: *const n_code_install) -> n_result;
+    pub fn n_code_remove(code: n_handle, offset: usize, bytes: usize) -> n_result;
+    pub fn n_code_place(code: *const crate::c_void, bytes: usize, at: *mut *mut crate::c_void) -> n_result;
     pub fn n_memory_address_end() -> u64;
     pub fn n_image_map(document: n_handle, out: *mut n_image) -> n_result;
     pub fn n_library_open(path: *const crate::c_char, exports: *mut *const crate::c_void) -> n_result;
@@ -4165,6 +4308,10 @@ unsafe extern "C" {
     pub fn win_update(win: *mut window_t) -> n_result;
     pub fn win_update_rect(win: *mut window_t, x: crate::c_int, y: crate::c_int, w: crate::c_int, h: crate::c_int) -> n_result;
     pub fn win_begin_frame(win: *mut window_t) -> n_result;
+    pub fn n_win_info(window: n_handle, out: *mut n_win_info) -> n_result;
+    pub fn n_win_surface_set(window: n_handle, index: crate::c_uint, surface: *const n_win_surface) -> n_result;
+    pub fn n_win_acquire(window: n_handle, deadline: u64) -> n_result;
+    pub fn n_win_submit(window: n_handle, index: crate::c_uint, fence: n_handle, value: u64, flags: u32) -> n_result;
     pub fn win_resize(win: *mut window_t, w: crate::c_int, h: crate::c_int) -> n_result;
     pub fn win_set_title(win: *mut window_t, title: *const crate::c_char) -> n_result;
     pub fn win_move(win: *mut window_t, x: crate::c_int, y: crate::c_int) -> n_result;
@@ -4213,7 +4360,7 @@ unsafe extern "C" {
     pub fn n_program_choose(id: u32, type_: *const crate::c_char) -> n_result;
     pub fn n_machine_power(op: u32) -> n_result;
     pub fn n_machine_choose(op: u32) -> n_result;
-    pub fn n_machine_screen(pixels: *mut *mut u32, width: *mut crate::c_int, height: *mut crate::c_int) -> n_result;
+    pub fn n_machine_screen(screen: u32, pixels: *mut *mut u32, width: *mut crate::c_int, height: *mut crate::c_int) -> n_result;
     pub fn net_resolve(name: *const crate::c_char, families: u32, out: *mut n_net_ip, capacity: usize, result: *mut n_dns_result, resolver: *const n_net_endpoint, cancel: n_handle) -> n_result;
     pub fn n_net_lookup_start(name: *const crate::c_char, families: u32, resolver: *const n_net_endpoint) -> *mut n_net_lookup;
     pub fn n_net_lookup_handle(lookup: *const n_net_lookup) -> n_handle;
@@ -4714,9 +4861,16 @@ pub mod signatures {
     #[allow(unused_imports)]
     use super::*;
     pub type malloc_usage = unsafe extern "C" fn(*mut usize, *mut usize);
-    pub type n_memory_reserve = unsafe extern "C" fn(usize, crate::c_int, *mut *mut crate::c_void) -> n_result;
-    pub type n_memory_release = unsafe extern "C" fn(*mut crate::c_void, usize) -> n_result;
+    pub type n_memory_reserve = unsafe extern "C" fn(usize, usize, crate::c_int, u32, *mut *mut crate::c_void) -> n_result;
+    pub type n_memory_commit = unsafe extern "C" fn(*mut crate::c_void, usize, crate::c_int) -> n_result;
+    pub type n_memory_decommit = unsafe extern "C" fn(*mut crate::c_void, usize) -> n_result;
     pub type n_memory_protect = unsafe extern "C" fn(*mut crate::c_void, usize, crate::c_int) -> n_result;
+    pub type n_memory_written = unsafe extern "C" fn(*mut crate::c_void, usize, *mut u64, u32) -> n_result;
+    pub type n_memory_release = unsafe extern "C" fn(*mut crate::c_void, usize) -> n_result;
+    pub type n_code_create = unsafe extern "C" fn(*mut crate::c_void, usize, *mut n_handle) -> n_result;
+    pub type n_code_install = unsafe extern "C" fn(n_handle, *const super::n_code_install) -> n_result;
+    pub type n_code_remove = unsafe extern "C" fn(n_handle, usize, usize) -> n_result;
+    pub type n_code_place = unsafe extern "C" fn(*const crate::c_void, usize, *mut *mut crate::c_void) -> n_result;
     pub type n_memory_address_end = unsafe extern "C" fn() -> u64;
     pub type n_image_map = unsafe extern "C" fn(n_handle, *mut n_image) -> n_result;
     pub type n_library_open = unsafe extern "C" fn(*const crate::c_char, *mut *const crate::c_void) -> n_result;
@@ -5023,6 +5177,10 @@ pub mod signatures {
     pub type win_update = unsafe extern "C" fn(*mut window_t) -> n_result;
     pub type win_update_rect = unsafe extern "C" fn(*mut window_t, crate::c_int, crate::c_int, crate::c_int, crate::c_int) -> n_result;
     pub type win_begin_frame = unsafe extern "C" fn(*mut window_t) -> n_result;
+    pub type n_win_info = unsafe extern "C" fn(n_handle, *mut super::n_win_info) -> n_result;
+    pub type n_win_surface_set = unsafe extern "C" fn(n_handle, crate::c_uint, *const n_win_surface) -> n_result;
+    pub type n_win_acquire = unsafe extern "C" fn(n_handle, u64) -> n_result;
+    pub type n_win_submit = unsafe extern "C" fn(n_handle, crate::c_uint, n_handle, u64, u32) -> n_result;
     pub type win_resize = unsafe extern "C" fn(*mut window_t, crate::c_int, crate::c_int) -> n_result;
     pub type win_set_title = unsafe extern "C" fn(*mut window_t, *const crate::c_char) -> n_result;
     pub type win_move = unsafe extern "C" fn(*mut window_t, crate::c_int, crate::c_int) -> n_result;
@@ -5071,7 +5229,7 @@ pub mod signatures {
     pub type n_program_choose = unsafe extern "C" fn(u32, *const crate::c_char) -> n_result;
     pub type n_machine_power = unsafe extern "C" fn(u32) -> n_result;
     pub type n_machine_choose = unsafe extern "C" fn(u32) -> n_result;
-    pub type n_machine_screen = unsafe extern "C" fn(*mut *mut u32, *mut crate::c_int, *mut crate::c_int) -> n_result;
+    pub type n_machine_screen = unsafe extern "C" fn(u32, *mut *mut u32, *mut crate::c_int, *mut crate::c_int) -> n_result;
     pub type net_resolve = unsafe extern "C" fn(*const crate::c_char, u32, *mut n_net_ip, usize, *mut n_dns_result, *const n_net_endpoint, n_handle) -> n_result;
     pub type n_net_lookup_start = unsafe extern "C" fn(*const crate::c_char, u32, *const n_net_endpoint) -> *mut n_net_lookup;
     pub type n_net_lookup_handle = unsafe extern "C" fn(*const n_net_lookup) -> n_handle;

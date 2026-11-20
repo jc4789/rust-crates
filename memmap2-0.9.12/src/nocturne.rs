@@ -1,9 +1,11 @@
 //! Nocturne：文書の頁の写像（Nocturne の docs/nocturne-native-abi.md §7）。
 //!
 //! 読む写像は `n_document_map` の頁（読むハンドルが読む版の頁で、初めて触れたときに文書から読まれ、終わりの先は 0）を
-//! `n_shared_map` で写す。私的な写像（`map_copy`、実行の `map_exec`）は、新しい頁へ文書を読んだもの：書いても
+//! `n_shared_map` で写す。私的な写像（`map_copy`）は、新しい頁へ文書を読んだもの：書いても
 //! 文書は変わらない。文書を書く共有の写像は ABI に無い（`n_document_map` は変わりうるハンドルを断る）ので、
-//! `map_mut` は `Unsupported`。名の無い写像は `n_memory_reserve` の 0 の頁。
+//! `map_mut` は `Unsupported`。名の無い写像は `n_memory_reserve` の 0 の頁（全体を commit する）。
+//! 実行できる頁は ABI のコードの領域（`n_code_*`）だけが作り、書けた頁を後から実行にする口は無いので、
+//! `map_exec` と `make_exec` は `Unsupported`。
 use std::io;
 use std::os::nocturne::io::RawHandle;
 use std::ptr::NonNull;
@@ -23,6 +25,13 @@ pub struct MmapInner {
 /// 負の `n_result`（`-N_ERR_*`）を std の OS の誤り（正の `N_ERR_*`）にする。
 fn check(r: libc::n_result) -> io::Result<u64> {
     if r < 0 { Err(io::Error::from_raw_os_error((-r).clamp(1, i32::MAX as i64) as i32)) } else { Ok(r as u64) }
+}
+
+fn unsupported_exec() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::Unsupported,
+        "Nocturne で実行できる頁を作るのはコードの領域（n_code_install）だけで、写像を実行にはできない",
+    )
 }
 
 fn pages(bytes: usize) -> io::Result<usize> {
@@ -57,7 +66,7 @@ impl MmapInner {
         }
         let mapped = pages(len)?;
         let mut at = std::ptr::null_mut();
-        check(unsafe { libc::n_memory_reserve(mapped, libc::N_MEMORY_READ_WRITE as i32, &mut at) })?;
+        check(unsafe { libc::n_memory_reserve(mapped, 0, libc::N_MEMORY_READ_WRITE as i32, 0, &mut at) })?;
         Ok(MmapInner { base: at.cast(), mapped, offset: 0, len })
     }
 
@@ -90,16 +99,14 @@ impl MmapInner {
     }
 
     pub fn map_exec(
-        len: usize,
-        file: RawHandle,
-        offset: u64,
+        _len: usize,
+        _file: RawHandle,
+        _offset: u64,
         _populate: bool,
         _no_reserve: bool,
         _probe_handle: bool,
     ) -> io::Result<MmapInner> {
-        let mut inner = MmapInner::copy(len, file, offset)?;
-        inner.make_exec()?;
-        Ok(inner)
+        Err(unsupported_exec())
     }
 
     pub fn map_mut(_: usize, _: RawHandle, _: u64, _: bool, _: bool, _: bool) -> io::Result<MmapInner> {
@@ -168,9 +175,9 @@ impl MmapInner {
         self.protect(libc::N_MEMORY_READ)
     }
 
-    /// 文書の頁（共有の写像）は実行にできない：n_memory_protect が断る。
+    /// 実行できる頁はコードの領域（`n_code_install`）だけが作る。私的な頁は実行にできない。
     pub fn make_exec(&mut self) -> io::Result<()> {
-        self.protect(libc::N_MEMORY_READ_EXECUTE)
+        Err(unsupported_exec())
     }
 
     /// 文書の頁は読むだけの写像なので、n_memory_protect が断る。
