@@ -46,8 +46,8 @@ mod unix {
     }
 }
 
-/// Nocturne：プログラムは像の頭（Nocturne の common/image_format.h の `struct n_image_head`）に印
-/// `NOCTURNE` と kind `N_IMAGE_PROGRAM` を持つ文書。名と拡張子は関わらない。
+/// Nocturne：プログラムは .NOS のファイル（Nocturne の docs/nos.md）で、コンテナのヘッダー（common/nos.h の
+/// `struct nos_file`）の kind が `NOS_KIND_PROGRAM`。名と拡張子は関わらない。
 #[cfg(target_os = "nocturne")]
 mod nocturne {
     use std::io::Read;
@@ -55,18 +55,18 @@ mod nocturne {
 
     use super::IsExecutable;
 
-    const MAGIC: &[u8; 8] = b"NOCTURNE";
-    /// 印（8）、形式（u32）、頭の大きさ（u32）の後の kind（u32、little endian）
-    const KIND_AT: usize = 16;
-    const N_IMAGE_PROGRAM: u32 = 1;
+    const MAGIC: [u8; 8] = [0x89, b'N', b'O', b'S', 0x0D, 0x0A, 0x00, 0x0A];
+    /// magic（8）、format（u32）の後の kind（u32、little endian）
+    const KIND_AT: usize = 12;
+    const NOS_KIND_PROGRAM: u32 = 3;
 
     impl IsExecutable for Path {
         fn is_executable(&self) -> bool {
             let mut head = [0u8; KIND_AT + 4];
             std::fs::File::open(self).and_then(|mut file| file.read_exact(&mut head)).is_ok()
-                && head.starts_with(MAGIC)
+                && head[..8] == MAGIC
                 && u32::from_le_bytes([head[KIND_AT], head[KIND_AT + 1], head[KIND_AT + 2], head[KIND_AT + 3]])
-                    == N_IMAGE_PROGRAM
+                    == NOS_KIND_PROGRAM
         }
     }
 }
