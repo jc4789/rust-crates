@@ -1,0 +1,473 @@
+//! .NOS（Nocturne の実行ファイル形式）の定義。
+//!
+//! 形の持ち主は Nocturne の `common/nos.h` で、規則と理由は `docs/nos.md` にある。ここはその写しで、数値は
+//! little endian。ヘッダーと配列の要素は後ろにフィールドを足して大きくなる（拡張の規則）：読む側は記録された大きさで
+//! 進み、ここにある分だけを読む。
+
+#![allow(missing_docs)]
+
+use crate::endian::{LittleEndian as LE, I64, U32, U64};
+use crate::pod::Pod;
+
+/// ファイルの先頭 8 byte。
+pub const NOS_MAGIC: [u8; 8] = [0x89, b'N', b'O', b'S', 0x0D, 0x0A, 0x00, 0x0A];
+pub const NOS_FORMAT: u32 = 1;
+
+pub const NOS_KIND_OBJECT: u32 = 1;
+pub const NOS_KIND_ARCHIVE: u32 = 2;
+pub const NOS_KIND_PROGRAM: u32 = 3;
+pub const NOS_KIND_LIBRARY: u32 = 4;
+pub const NOS_KIND_DRIVER: u32 = 5;
+pub const NOS_KIND_KERNEL: u32 = 6;
+
+pub const NOS_MACHINE_X86_64: u32 = 1;
+
+/// コンテナのヘッダー（`struct nos_file`）。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct FileHeader {
+    pub magic: [u8; 8],
+    pub format: U32<LE>,
+    pub kind: U32<LE>,
+    pub head_bytes: U32<LE>,
+    pub slice_count: U32<LE>,
+    pub slice_bytes: U32<LE>,
+    pub table_count: U32<LE>,
+    pub table_bytes: U32<LE>,
+    pub reserved: U32<LE>,
+    pub slices: U64<LE>,
+    pub tables: U64<LE>,
+}
+
+/// スライス（`struct nos_slice`）：一つのアーキテクチャのイメージかオブジェクト。中のオフセットはスライスの先頭から。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Slice {
+    pub machine: U32<LE>,
+    pub reserved: U32<LE>,
+    pub offset: U64<LE>,
+    pub bytes: U64<LE>,
+    pub head: U64<LE>,
+}
+
+pub const NOS_TABLE_CRITICAL: u32 = 0x1;
+pub const NOS_TABLE_DETACHED: u32 = 0x2;
+
+/// テーブルの記述（`struct nos_table`）。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Table {
+    pub kind: U32<LE>,
+    pub flags: U32<LE>,
+    pub entry_bytes: U32<LE>,
+    pub reserved: U32<LE>,
+    pub offset: U64<LE>,
+    pub bytes: U64<LE>,
+}
+
+// ---- イメージのスライス ----
+
+pub const NOS_HASH_SHA256: u32 = 1;
+
+/// `struct nos_range`。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Range {
+    pub address: U64<LE>,
+    pub bytes: U64<LE>,
+}
+
+/// イメージのヘッダー（`struct nos_image`）。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Image {
+    pub head_bytes: U32<LE>,
+    pub page_shift: U32<LE>,
+    pub region_count: U32<LE>,
+    pub region_bytes: U32<LE>,
+    pub table_count: U32<LE>,
+    pub table_bytes: U32<LE>,
+    pub feature_count: U32<LE>,
+    pub hash_kind: U32<LE>,
+    pub hash: [u8; 64],
+    pub features: U64<LE>,
+    pub regions: U64<LE>,
+    pub tables: U64<LE>,
+    pub align: U64<LE>,
+    pub span: U64<LE>,
+    pub entry: U64<LE>,
+    pub init: Range,
+    pub fini: Range,
+    pub tls: Range,
+    pub tls_bytes: U64<LE>,
+    pub tls_align: U64<LE>,
+    pub unwind_index: Range,
+    pub unwind: Range,
+}
+
+pub const NOS_REGION_CODE: u32 = 1;
+pub const NOS_REGION_CONSTANT: u32 = 2;
+pub const NOS_REGION_RELOCATED: u32 = 3;
+pub const NOS_REGION_DATA: u32 = 4;
+
+/// `struct nos_region`。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Region {
+    pub kind: U32<LE>,
+    pub flags: U32<LE>,
+    pub address: U64<LE>,
+    pub memory_bytes: U64<LE>,
+    pub file_offset: U64<LE>,
+    pub file_bytes: U64<LE>,
+}
+
+pub const NOS_IMAGE_STRINGS: u32 = 1;
+pub const NOS_IMAGE_RELOCATIONS: u32 = 2;
+pub const NOS_IMAGE_RELOCATION_DATA: u32 = 3;
+pub const NOS_IMAGE_REQUIRES: u32 = 4;
+pub const NOS_IMAGE_IMPORTS: u32 = 5;
+pub const NOS_IMAGE_PROVIDES: u32 = 6;
+pub const NOS_IMAGE_EXPORTS: u32 = 7;
+pub const NOS_IMAGE_DRIVER: u32 = 8;
+pub const NOS_IMAGE_RULES: u32 = 9;
+pub const NOS_IMAGE_KERNEL: u32 = 10;
+pub const NOS_IMAGE_NAMES: u32 = 11;
+pub const NOS_IMAGE_NAME_STRINGS: u32 = 12;
+pub const NOS_IMAGE_BLOBS: u32 = 13;
+pub const NOS_IMAGE_BLOB_DATA: u32 = 14;
+/// DWARF の部分のテーブルは `NOS_IMAGE_DWARF` + `NOS_DWARF_*`。
+pub const NOS_IMAGE_DWARF: u32 = 0x100;
+
+pub const NOS_DWARF_INFO: u32 = 1;
+pub const NOS_DWARF_PUBTYPES: u32 = 18;
+
+/// DWARF の部分の名前（DWARF 5 の 7.1 の名前から `.debug_` を除いたもの）。番号は `NOS_DWARF_*`。
+pub const NOS_DWARF_NAMES: [&str; 18] = [
+    "info",
+    "abbrev",
+    "line",
+    "line_str",
+    "str",
+    "str_offsets",
+    "addr",
+    "rnglists",
+    "loclists",
+    "aranges",
+    "names",
+    "frame",
+    "macro",
+    "ranges",
+    "loc",
+    "types",
+    "pubnames",
+    "pubtypes",
+];
+
+/// `.debug_<部分>` の名前の DWARF の部分の番号。
+pub fn dwarf_part_from_section_name(name: &[u8]) -> Option<u32> {
+    let part = name.strip_prefix(b".debug_")?;
+    NOS_DWARF_NAMES
+        .iter()
+        .position(|known| known.as_bytes() == part)
+        .map(|index| index as u32 + 1)
+}
+
+/// `struct nos_provider`。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Provider {
+    pub name: U32<LE>,
+    pub major: U32<LE>,
+    pub minor: U32<LE>,
+    pub flags: U32<LE>,
+}
+
+/// `struct nos_import`。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Import {
+    pub slot: U64<LE>,
+    pub addend: I64<LE>,
+    pub provider: U32<LE>,
+    pub name: U32<LE>,
+}
+
+/// `struct nos_export`。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Export {
+    pub address: U64<LE>,
+    pub provider: U32<LE>,
+    pub name: U32<LE>,
+}
+
+/// `struct nos_name`。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Name {
+    pub start: U64<LE>,
+    pub bytes: U64<LE>,
+    pub name: U32<LE>,
+    pub flags: U32<LE>,
+}
+
+/// `struct nos_blob`。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Blob {
+    pub name: U32<LE>,
+    pub flags: U32<LE>,
+    pub offset: U64<LE>,
+    pub bytes: U64<LE>,
+}
+
+// ---- オブジェクトのスライス ----
+
+/// オブジェクトのヘッダー（`struct nos_object`）。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct ObjectHeader {
+    pub head_bytes: U32<LE>,
+    pub table_count: U32<LE>,
+    pub table_bytes: U32<LE>,
+    pub feature_count: U32<LE>,
+    pub features: U64<LE>,
+    pub tables: U64<LE>,
+}
+
+pub const NOS_OBJECT_STRINGS: u32 = 1;
+pub const NOS_OBJECT_SECTIONS: u32 = 2;
+pub const NOS_OBJECT_SYMBOLS: u32 = 3;
+pub const NOS_OBJECT_RELOCATIONS: u32 = 4;
+pub const NOS_OBJECT_GROUPS: u32 = 5;
+
+pub const NOS_ROLE_CODE: u32 = 1;
+pub const NOS_ROLE_CONSTANT: u32 = 2;
+pub const NOS_ROLE_DATA: u32 = 3;
+pub const NOS_ROLE_ZERO: u32 = 4;
+pub const NOS_ROLE_TLS_DATA: u32 = 5;
+pub const NOS_ROLE_TLS_ZERO: u32 = 6;
+pub const NOS_ROLE_INIT: u32 = 7;
+pub const NOS_ROLE_FINI: u32 = 8;
+pub const NOS_ROLE_UNWIND: u32 = 9;
+pub const NOS_ROLE_DEBUG: u32 = 10;
+pub const NOS_ROLE_DECLARATION: u32 = 11;
+pub const NOS_ROLE_BLOB: u32 = 12;
+
+pub const NOS_SECTION_RETAIN: u32 = 0x1;
+pub const NOS_SECTION_MERGE: u32 = 0x2;
+pub const NOS_SECTION_STRINGS: u32 = 0x4;
+
+pub const NOS_PRIORITY_DEFAULT: u32 = 65535;
+
+/// `struct nos_section`。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Section {
+    pub name: U32<LE>,
+    pub role: U32<LE>,
+    pub align_shift: U32<LE>,
+    pub flags: U32<LE>,
+    pub group: U32<LE>,
+    pub parent: U32<LE>,
+    pub entry_bytes: U32<LE>,
+    pub priority: U32<LE>,
+    pub dwarf_part: U32<LE>,
+    pub reserved: U32<LE>,
+    pub offset: U64<LE>,
+    pub bytes: U64<LE>,
+    pub relocation_first: U64<LE>,
+    pub relocation_count: U64<LE>,
+}
+
+pub const NOS_SYMBOL_UNDEFINED: u32 = 0;
+pub const NOS_SYMBOL_ABSOLUTE: u32 = 0xFFFF_FFFF;
+
+pub const NOS_BINDING_LOCAL: u8 = 1;
+pub const NOS_BINDING_GLOBAL: u8 = 2;
+pub const NOS_BINDING_WEAK: u8 = 3;
+
+pub const NOS_SYMBOL_NONE: u8 = 0;
+pub const NOS_SYMBOL_FUNCTION: u8 = 1;
+pub const NOS_SYMBOL_DATA: u8 = 2;
+pub const NOS_SYMBOL_TLS: u8 = 3;
+pub const NOS_SYMBOL_SECTION: u8 = 4;
+pub const NOS_SYMBOL_FILE: u8 = 5;
+
+pub const NOS_VISIBILITY_IMAGE: u8 = 1;
+pub const NOS_VISIBILITY_EXPORTABLE: u8 = 2;
+
+/// `struct nos_symbol`。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Symbol {
+    pub name: U32<LE>,
+    pub section: U32<LE>,
+    pub value: U64<LE>,
+    pub size: U64<LE>,
+    pub binding: u8,
+    pub kind: u8,
+    pub visibility: u8,
+    pub flags: u8,
+    pub reserved: U32<LE>,
+}
+
+/// `struct nos_relocation`。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Relocation {
+    pub offset: U64<LE>,
+    pub addend: I64<LE>,
+    pub kind: U32<LE>,
+    pub symbol: U32<LE>,
+}
+
+pub const NOS_GROUP_FIRST: u32 = 1;
+
+/// `struct nos_group`。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Group {
+    pub symbol: U32<LE>,
+    pub rule: U32<LE>,
+}
+
+pub const NOS_X86_64_ABS64: u32 = 1;
+pub const NOS_X86_64_ABS32: u32 = 2;
+pub const NOS_X86_64_ABS32S: u32 = 3;
+pub const NOS_X86_64_PC32: u32 = 4;
+pub const NOS_X86_64_PC64: u32 = 5;
+pub const NOS_X86_64_BRANCH32: u32 = 6;
+pub const NOS_X86_64_SLOT32: u32 = 7;
+pub const NOS_X86_64_SLOT32_LOAD: u32 = 8;
+pub const NOS_X86_64_TP32: u32 = 9;
+pub const NOS_X86_64_TP_SLOT32: u32 = 10;
+pub const NOS_X86_64_TLS_DESCRIPTOR32: u32 = 11;
+pub const NOS_X86_64_TLS_CALL: u32 = 12;
+pub const NOS_X86_64_TLS_OFFSET32: u32 = 13;
+pub const NOS_X86_64_TLS_OFFSET64: u32 = 14;
+pub const NOS_X86_64_SECTION32: u32 = 15;
+pub const NOS_X86_64_SECTION64: u32 = 16;
+
+// ---- アーカイブのスライス ----
+
+/// アーカイブのヘッダー（`struct nos_archive`）。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct ArchiveHeader {
+    pub head_bytes: U32<LE>,
+    pub table_count: U32<LE>,
+    pub table_bytes: U32<LE>,
+    pub reserved: U32<LE>,
+    pub tables: U64<LE>,
+}
+
+pub const NOS_ARCHIVE_STRINGS: u32 = 1;
+pub const NOS_ARCHIVE_MEMBERS: u32 = 2;
+pub const NOS_ARCHIVE_SYMBOLS: u32 = 3;
+
+pub const NOS_MEMBER_OBJECT: u32 = 1;
+pub const NOS_MEMBER_DATA: u32 = 2;
+
+/// `struct nos_member`：完全な .NOS のオブジェクトか、ツール用のデータ。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Member {
+    pub name: U32<LE>,
+    pub kind: U32<LE>,
+    pub offset: U64<LE>,
+    pub bytes: U64<LE>,
+}
+
+/// `struct nos_archive_symbol`：名前の byte の昇順の索引。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct ArchiveSymbol {
+    pub name: U32<LE>,
+    pub member: U32<LE>,
+}
+
+// ---- 宣言 ----
+
+pub const NOS_SECTION_REQUIRES: &str = "nos.requires";
+pub const NOS_SECTION_PROVIDES: &str = "nos.provides";
+pub const NOS_SECTION_DRIVER: &str = "nos.driver";
+pub const NOS_SECTION_RULES: &str = "nos.rules";
+pub const NOS_SECTION_KERNEL: &str = "nos.kernel";
+
+/// `nos.requires` と `nos.provides` のレコードの頭（`struct nos_provider_record`）。NUL 終端の名前が続き、レコードは
+/// 8 byte に揃う。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct ProviderRecord {
+    pub bytes: U32<LE>,
+    pub major: U32<LE>,
+    pub minor: U32<LE>,
+}
+
+unsafe_impl_pod!(
+    FileHeader,
+    Slice,
+    Table,
+    Range,
+    Image,
+    Region,
+    Provider,
+    Import,
+    Export,
+    Name,
+    Blob,
+    ObjectHeader,
+    Section,
+    Symbol,
+    Relocation,
+    Group,
+    ArchiveHeader,
+    Member,
+    ArchiveSymbol,
+    ProviderRecord,
+);
+
+/// `data` の先頭が .NOS のファイルなら、その種類（`NOS_KIND_*`）。
+pub fn file_kind(data: &[u8]) -> Option<u32> {
+    if data.len() < 16 || data[..8] != NOS_MAGIC {
+        return None;
+    }
+    Some(u32::from_le_bytes([data[12], data[13], data[14], data[15]]))
+}
+
+/// スライスが一つのコンテナ（オブジェクトとアーカイブ）：ヘッダー、スライスの配列、8 に揃えたスライス。
+#[cfg(any(feature = "read_core", feature = "write_core"))]
+pub fn write_container(kind: u32, slice: &[u8]) -> alloc::vec::Vec<u8> {
+    let head = core::mem::size_of::<FileHeader>();
+    let slices_at = head.next_multiple_of(8);
+    let slice_at = (slices_at + core::mem::size_of::<Slice>()).next_multiple_of(8);
+    let mut file = alloc::vec::Vec::with_capacity(slice_at + slice.len());
+    let header = FileHeader {
+        magic: NOS_MAGIC,
+        format: U32::new(LE, NOS_FORMAT),
+        kind: U32::new(LE, kind),
+        head_bytes: U32::new(LE, head as u32),
+        slice_count: U32::new(LE, 1),
+        slice_bytes: U32::new(LE, core::mem::size_of::<Slice>() as u32),
+        table_count: U32::new(LE, 0),
+        table_bytes: U32::new(LE, core::mem::size_of::<Table>() as u32),
+        reserved: U32::new(LE, 0),
+        slices: U64::new(LE, slices_at as u64),
+        tables: U64::new(LE, 0),
+    };
+    file.extend_from_slice(crate::pod::bytes_of(&header));
+    file.resize(slices_at, 0);
+    let descriptor = Slice {
+        machine: U32::new(LE, NOS_MACHINE_X86_64),
+        reserved: U32::new(LE, 0),
+        offset: U64::new(LE, slice_at as u64),
+        bytes: U64::new(LE, slice.len() as u64),
+        head: U64::new(LE, 0),
+    };
+    file.extend_from_slice(crate::pod::bytes_of(&descriptor));
+    file.resize(slice_at, 0);
+    file.extend_from_slice(slice);
+    file
+}

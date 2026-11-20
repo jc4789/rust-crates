@@ -35,6 +35,8 @@ mod macho;
 #[cfg(feature = "macho")]
 pub use macho::MachOBuildVersion;
 
+pub mod nos;
+
 #[cfg(feature = "pe")]
 pub mod pe;
 
@@ -172,6 +174,7 @@ impl<'a> Object<'a> {
             BinaryFormat::Elf => &[],
             #[cfg(feature = "macho")]
             BinaryFormat::MachO => self.macho_segment_name(segment),
+            BinaryFormat::Nos => &[],
             _ => unimplemented!(),
         }
     }
@@ -274,6 +277,7 @@ impl<'a> Object<'a> {
             BinaryFormat::MachO => self.macho_section_info(section),
             #[cfg(feature = "xcoff")]
             BinaryFormat::Xcoff => self.xcoff_section_info(section),
+            BinaryFormat::Nos => self.nos_section_info(section),
             _ => unimplemented!(),
         }
     }
@@ -329,6 +333,7 @@ impl<'a> Object<'a> {
             BinaryFormat::Coff => self.coff_subsection_name(section, value),
             #[cfg(feature = "elf")]
             BinaryFormat::Elf => self.elf_subsection_name(section, value),
+            BinaryFormat::Nos => self.nos_subsection_name(section, value),
             _ => unimplemented!(),
         }
     }
@@ -352,6 +357,7 @@ impl<'a> Object<'a> {
             BinaryFormat::MachO => self.macho_section_flags(section),
             #[cfg(feature = "xcoff")]
             BinaryFormat::Xcoff => self.xcoff_section_flags(section),
+            BinaryFormat::Nos => self.nos_section_flags(section),
             _ => SectionFlags::None,
         }
     }
@@ -741,6 +747,7 @@ impl<'a> Object<'a> {
             BinaryFormat::MachO => self.macho_translate_relocation(section, &mut relocation)?,
             #[cfg(feature = "xcoff")]
             BinaryFormat::Xcoff => self.xcoff_translate_relocation(&mut relocation)?,
+            BinaryFormat::Nos => self.nos_translate_relocation(&mut relocation)?,
             _ => unimplemented!(),
         }
         let implicit = match self.format {
@@ -752,6 +759,7 @@ impl<'a> Object<'a> {
             BinaryFormat::MachO => self.macho_adjust_addend(&mut relocation)?,
             #[cfg(feature = "xcoff")]
             BinaryFormat::Xcoff => self.xcoff_adjust_addend(&mut relocation)?,
+            BinaryFormat::Nos => false,
             _ => unimplemented!(),
         };
         if implicit && relocation.addend != 0 {
@@ -832,6 +840,7 @@ impl<'a> Object<'a> {
             BinaryFormat::MachO => self.macho_write(buffer),
             #[cfg(feature = "xcoff")]
             BinaryFormat::Xcoff => self.xcoff_write(buffer),
+            BinaryFormat::Nos => self.nos_write(buffer),
             _ => unimplemented!(),
         }
     }

@@ -66,23 +66,7 @@ pub use util::*;
 #[cfg(any(feature = "elf", feature = "macho"))]
 mod gnu_compression;
 
-#[cfg(any(
-    feature = "coff",
-    feature = "elf",
-    feature = "macho",
-    feature = "pe",
-    feature = "wasm",
-    feature = "xcoff"
-))]
 mod any;
-#[cfg(any(
-    feature = "coff",
-    feature = "elf",
-    feature = "macho",
-    feature = "pe",
-    feature = "wasm",
-    feature = "xcoff"
-))]
 pub use any::*;
 
 #[cfg(feature = "archive")]
@@ -96,6 +80,8 @@ pub mod elf;
 
 #[cfg(feature = "macho")]
 pub mod macho;
+
+pub mod nos;
 
 #[cfg(feature = "pe")]
 pub mod pe;
@@ -240,6 +226,10 @@ pub enum FileKind {
     /// See [`macho::MachOFatFile64`].
     #[cfg(feature = "macho")]
     MachOFat64,
+    /// .NOS のオブジェクトかイメージ（アーカイブは [`FileKind::Archive`]）。
+    ///
+    /// [`nos::NosFile`] で読む。
+    Nos,
     /// A 32-bit PE file.
     ///
     /// See [`pe::PeFile32`].
@@ -347,6 +337,13 @@ impl FileKind {
             [0x01, 0xdf, ..] => FileKind::Xcoff32,
             #[cfg(feature = "xcoff")]
             [0x01, 0xf7, ..] => FileKind::Xcoff64,
+            [0x89, b'N', b'O', b'S', 0x0D, 0x0A, 0x00, 0x0A] => {
+                match u32::from_le_bytes([magic[12], magic[13], magic[14], magic[15]]) {
+                    #[cfg(feature = "archive")]
+                    crate::nos::NOS_KIND_ARCHIVE => FileKind::Archive,
+                    _ => FileKind::Nos,
+                }
+            }
             _ => return Err(Error("Unknown file magic")),
         };
         Ok(kind)

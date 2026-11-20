@@ -10,6 +10,7 @@ use crate::read::coff;
 use crate::read::elf;
 #[cfg(feature = "macho")]
 use crate::read::macho;
+use crate::read::nos;
 #[cfg(feature = "pe")]
 use crate::read::pe;
 #[cfg(feature = "wasm")]
@@ -53,6 +54,7 @@ macro_rules! with_inner {
             $enum::Xcoff32(ref $var) => $body,
             #[cfg(feature = "xcoff")]
             $enum::Xcoff64(ref $var) => $body,
+            $enum::Nos(ref $var) => $body,
         }
     };
 }
@@ -82,6 +84,7 @@ macro_rules! with_inner_mut {
             $enum::Xcoff32(ref mut $var) => $body,
             #[cfg(feature = "xcoff")]
             $enum::Xcoff64(ref mut $var) => $body,
+            $enum::Nos(ref mut $var) => $body,
         }
     };
 }
@@ -112,6 +115,7 @@ macro_rules! map_inner {
             $from::Xcoff32(ref $var) => $to::Xcoff32($body),
             #[cfg(feature = "xcoff")]
             $from::Xcoff64(ref $var) => $to::Xcoff64($body),
+            $from::Nos(ref $var) => $to::Nos($body),
         }
     };
 }
@@ -142,6 +146,7 @@ macro_rules! map_inner_option {
             $from::Xcoff32(ref $var) => $body.map($to::Xcoff32),
             #[cfg(feature = "xcoff")]
             $from::Xcoff64(ref $var) => $body.map($to::Xcoff64),
+            $from::Nos(ref $var) => $body.map($to::Nos),
         }
     };
 }
@@ -171,6 +176,7 @@ macro_rules! map_inner_option_mut {
             $from::Xcoff32(ref mut $var) => $body.map($to::Xcoff32),
             #[cfg(feature = "xcoff")]
             $from::Xcoff64(ref mut $var) => $body.map($to::Xcoff64),
+            $from::Nos(ref mut $var) => $body.map($to::Nos),
         }
     };
 }
@@ -201,6 +207,7 @@ macro_rules! next_inner {
             $from::Xcoff32(ref mut iter) => iter.next().map($to::Xcoff32),
             #[cfg(feature = "xcoff")]
             $from::Xcoff64(ref mut iter) => iter.next().map($to::Xcoff64),
+            $from::Nos(ref mut iter) => iter.next().map($to::Nos),
         }
     };
 }
@@ -234,6 +241,7 @@ pub enum File<'data, R: ReadRef<'data> = &'data [u8]> {
     Xcoff32(xcoff::XcoffFile32<'data, R>),
     #[cfg(feature = "xcoff")]
     Xcoff64(xcoff::XcoffFile64<'data, R>),
+    Nos(nos::NosFile<'data, R>),
 }
 
 impl<'data, R: ReadRef<'data>> File<'data, R> {
@@ -262,6 +270,7 @@ impl<'data, R: ReadRef<'data>> File<'data, R> {
             FileKind::Xcoff32 => File::Xcoff32(xcoff::XcoffFile32::parse(data)?),
             #[cfg(feature = "xcoff")]
             FileKind::Xcoff64 => File::Xcoff64(xcoff::XcoffFile64::parse(data)?),
+            FileKind::Nos => File::Nos(nos::NosFile::parse(data)?),
             #[allow(unreachable_patterns)]
             _ => return Err(Error("Unsupported file format")),
         })
@@ -298,6 +307,7 @@ impl<'data, R: ReadRef<'data>> File<'data, R> {
             File::Wasm(_) => BinaryFormat::Wasm,
             #[cfg(feature = "xcoff")]
             File::Xcoff32(_) | File::Xcoff64(_) => BinaryFormat::Xcoff,
+            File::Nos(_) => BinaryFormat::Nos,
         }
     }
 }
@@ -558,6 +568,7 @@ enum SegmentIteratorInternal<'data, 'file, R: ReadRef<'data>> {
     Xcoff32(xcoff::XcoffSegmentIterator32<'data, 'file, R>),
     #[cfg(feature = "xcoff")]
     Xcoff64(xcoff::XcoffSegmentIterator64<'data, 'file, R>),
+    Nos(nos::NosSegmentIterator<'data, 'file, R>),
 }
 
 impl<'data, 'file, R: ReadRef<'data>> Iterator for SegmentIterator<'data, 'file, R> {
@@ -600,6 +611,7 @@ enum SegmentInternal<'data, 'file, R: ReadRef<'data>> {
     Xcoff32(xcoff::XcoffSegment32<'data, 'file, R>),
     #[cfg(feature = "xcoff")]
     Xcoff64(xcoff::XcoffSegment64<'data, 'file, R>),
+    Nos(nos::NosSegment<'data, 'file, R>),
 }
 
 impl<'data, 'file, R: ReadRef<'data>> fmt::Debug for Segment<'data, 'file, R> {
@@ -697,6 +709,7 @@ enum SectionIteratorInternal<'data, 'file, R: ReadRef<'data>> {
     Xcoff32(xcoff::XcoffSectionIterator32<'data, 'file, R>),
     #[cfg(feature = "xcoff")]
     Xcoff64(xcoff::XcoffSectionIterator64<'data, 'file, R>),
+    Nos(nos::NosSectionIterator<'data, 'file, R>),
 }
 
 impl<'data, 'file, R: ReadRef<'data>> Iterator for SectionIterator<'data, 'file, R> {
@@ -738,6 +751,7 @@ enum SectionInternal<'data, 'file, R: ReadRef<'data>> {
     Xcoff32(xcoff::XcoffSection32<'data, 'file, R>),
     #[cfg(feature = "xcoff")]
     Xcoff64(xcoff::XcoffSection64<'data, 'file, R>),
+    Nos(nos::NosSection<'data, 'file, R>),
 }
 
 impl<'data, 'file, R: ReadRef<'data>> fmt::Debug for Section<'data, 'file, R> {
@@ -874,6 +888,7 @@ enum ComdatIteratorInternal<'data, 'file, R: ReadRef<'data>> {
     Xcoff32(xcoff::XcoffComdatIterator32<'data, 'file, R>),
     #[cfg(feature = "xcoff")]
     Xcoff64(xcoff::XcoffComdatIterator64<'data, 'file, R>),
+    Nos(nos::NosComdatIterator<'data, 'file, R>),
 }
 
 impl<'data, 'file, R: ReadRef<'data>> Iterator for ComdatIterator<'data, 'file, R> {
@@ -915,6 +930,7 @@ enum ComdatInternal<'data, 'file, R: ReadRef<'data>> {
     Xcoff32(xcoff::XcoffComdat32<'data, 'file, R>),
     #[cfg(feature = "xcoff")]
     Xcoff64(xcoff::XcoffComdat64<'data, 'file, R>),
+    Nos(nos::NosComdat<'data, 'file, R>),
 }
 
 impl<'data, 'file, R: ReadRef<'data>> fmt::Debug for Comdat<'data, 'file, R> {
@@ -990,6 +1006,7 @@ enum ComdatSectionIteratorInternal<'data, 'file, R: ReadRef<'data>> {
     Xcoff32(xcoff::XcoffComdatSectionIterator32<'data, 'file, R>),
     #[cfg(feature = "xcoff")]
     Xcoff64(xcoff::XcoffComdatSectionIterator64<'data, 'file, R>),
+    Nos(nos::NosComdatSectionIterator<'data, 'file, R>),
 }
 
 impl<'data, 'file, R: ReadRef<'data>> Iterator for ComdatSectionIterator<'data, 'file, R> {
@@ -1058,6 +1075,7 @@ where
     Xcoff32((xcoff::XcoffSymbolTable32<'data, 'file, R>, PhantomData<R>)),
     #[cfg(feature = "xcoff")]
     Xcoff64((xcoff::XcoffSymbolTable64<'data, 'file, R>, PhantomData<R>)),
+    Nos((nos::NosSymbolTable<'data, 'file, R>, PhantomData<R>)),
 }
 
 impl<'data, 'file, R: ReadRef<'data>> read::private::Sealed for SymbolTable<'data, 'file, R> {}
@@ -1152,6 +1170,7 @@ where
             PhantomData<R>,
         ),
     ),
+    Nos((nos::NosSymbolIterator<'data, 'file, R>, PhantomData<R>)),
 }
 
 impl<'data, 'file, R: ReadRef<'data>> Iterator for SymbolIterator<'data, 'file, R> {
@@ -1221,6 +1240,7 @@ where
     Xcoff32((xcoff::XcoffSymbol32<'data, 'file, R>, PhantomData<R>)),
     #[cfg(feature = "xcoff")]
     Xcoff64((xcoff::XcoffSymbol64<'data, 'file, R>, PhantomData<R>)),
+    Nos((nos::NosSymbol<'data, 'file, R>, PhantomData<R>)),
 }
 
 impl<'data, 'file, R: ReadRef<'data>> fmt::Debug for Symbol<'data, 'file, R> {
@@ -1369,6 +1389,7 @@ enum SectionRelocationIteratorInternal<'data, 'file, R: ReadRef<'data>> {
     Xcoff32(xcoff::XcoffRelocationIterator32<'data, 'file, R>),
     #[cfg(feature = "xcoff")]
     Xcoff64(xcoff::XcoffRelocationIterator64<'data, 'file, R>),
+    Nos(nos::NosRelocationIterator<'data, 'file, R>),
 }
 
 impl<'data, 'file, R: ReadRef<'data>> Iterator for SectionRelocationIterator<'data, 'file, R> {

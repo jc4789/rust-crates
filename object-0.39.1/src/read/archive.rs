@@ -20,12 +20,13 @@
 //! }
 //! ```
 
-use core::convert::TryInto;
+use core::convert::{TryFrom, TryInto};
 use core::slice;
 
 use crate::endian::{BigEndian as BE, LittleEndian as LE, U16, U32, U64};
+use crate::read::nos::{bytes_of, entries_of, parse_slice, read_tables};
 use crate::read::{self, Bytes, Error, ReadError, ReadRef};
-use crate::{archive, SkipDebugList};
+use crate::{archive, nos, pod, SkipDebugList};
 
 /// The kind of archive format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -47,6 +48,8 @@ pub enum ArchiveKind {
     Coff,
     /// The AIX big archive format.
     AixBig,
+    /// .NOS のアーカイブ（Nocturne の `docs/nos.md` の 9 章）。メンバーは .NOS のオブジェクトかツール用のデータ。
+    Nos,
 }
 
 /// The list of members in the archive.
@@ -58,6 +61,14 @@ enum Members<'data> {
     },
     AixBig {
         index: &'data [archive::AixMemberOffset],
+    },
+    /// .NOS のアーカイブ：MEMBERS のまだ読んでいないエントリーの byte 列。
+    Nos {
+        entries: &'data [u8],
+        stride: usize,
+        slice_offset: u64,
+        slice_bytes: u64,
+        symbol_stride: usize,
     },
 }
 
@@ -81,7 +92,9 @@ impl<'data, R: ReadRef<'data>> ArchiveFile<'data, R> {
             .read_bytes(&mut tail, archive::MAGIC.len() as u64)
             .read_error("Invalid archive size")?;
 
-        let thin = if magic == archive::AIX_BIG_MAGIC {
+        let thin = if magic == nos::NOS_MAGIC {
+            return Self::parse_nos(data);
+        } else if magic == archive::AIX_BIG_MAGIC {
             return Self::parse_aixbig(data);
         } else if magic == archive::THIN_MAGIC {
             true
@@ -265,6 +278,57 @@ impl<'data, R: ReadRef<'data>> ArchiveFile<'data, R> {
         Ok(file)
     }
 
+    /// .NOS のアーカイブを読む：ヘッダーとテーブルの一覧を確かめ、MEMBERS、SYMBOLS、STRINGS を見つける。
+    fn parse_nos(data: R) -> read::Result<Self> {
+        let slice = parse_slice(data)?;
+        if slice.kind != nos::NOS_KIND_ARCHIVE {
+            return Err(Error(".NOS のアーカイブでない"));
+        }
+        let head = data
+            .read_at::<nos::ArchiveHeader>(slice.offset + slice.head)
+            .read_error(".NOS のアーカイブのヘッダーが読めない")?;
+        if (head.head_bytes.get(LE) as usize) < core::mem::size_of::<nos::ArchiveHeader>() {
+            return Err(Error(".NOS のアーカイブのヘッダーの大きさが足りない"));
+        }
+        let (mut strings, mut members, mut symbols) = Default::default();
+        read_tables(
+            data,
+            &slice,
+            head.tables.get(LE),
+            head.table_count.get(LE),
+            head.table_bytes.get(LE),
+            |kind, _, table| {
+                match kind {
+                    nos::NOS_ARCHIVE_STRINGS => strings = bytes_of(table)?,
+                    nos::NOS_ARCHIVE_MEMBERS => members = entries_of::<nos::Member>(table)?,
+                    nos::NOS_ARCHIVE_SYMBOLS => symbols = entries_of::<nos::ArchiveSymbol>(table)?,
+                    _ => return Ok(false),
+                }
+                Ok(true)
+            },
+        )?;
+        let names = data
+            .read_bytes_at(strings.at, strings.bytes)
+            .read_error(".NOS のアーカイブの STRINGS が読めない")?;
+        let entries = data
+            .read_bytes_at(members.at, members.bytes)
+            .read_error(".NOS のアーカイブの MEMBERS が読めない")?;
+        Ok(ArchiveFile {
+            data: SkipDebugList(data),
+            kind: ArchiveKind::Nos,
+            members: Members::Nos {
+                entries,
+                stride: members.stride as usize,
+                slice_offset: slice.offset,
+                slice_bytes: slice.bytes,
+                symbol_stride: symbols.stride as usize,
+            },
+            symbols: (symbols.at, symbols.bytes),
+            names,
+            thin: false,
+        })
+    }
+
     /// Return the archive format.
     #[inline]
     pub fn kind(&self) -> ArchiveKind {
@@ -303,6 +367,23 @@ impl<'data, R: ReadRef<'data>> ArchiveFile<'data, R> {
                 let offset = member.0;
                 ArchiveMember::parse_aixbig(self.data.0, offset)
             }
+            Members::Nos {
+                entries,
+                stride,
+                slice_offset,
+                slice_bytes,
+                ..
+            } => {
+                let start = usize::try_from(member.0)
+                    .ok()
+                    .and_then(|index| index.checked_mul(stride))
+                    .read_error(".NOS のアーカイブのメンバーの番号が範囲の外")?;
+                let entry = entries
+                    .get(start..)
+                    .and_then(|rest| rest.get(..stride))
+                    .read_error(".NOS のアーカイブのメンバーの番号が範囲の外")?;
+                ArchiveMember::parse_nos(entry, self.names, slice_offset, slice_bytes)
+            }
         }
     }
 
@@ -312,7 +393,11 @@ impl<'data, R: ReadRef<'data>> ArchiveFile<'data, R> {
             return Ok(None);
         }
         let (offset, size) = self.symbols;
-        ArchiveSymbolIterator::new(self.kind, self.data.0, offset, size)
+        let nos_stride = match self.members {
+            Members::Nos { symbol_stride, .. } => symbol_stride,
+            _ => 0,
+        };
+        ArchiveSymbolIterator::new(self.kind, self.data.0, offset, size, self.names, nos_stride)
             .read_error("Invalid archive symbol table")
             .map(Some)
     }
@@ -356,6 +441,25 @@ impl<'data, R: ReadRef<'data>> Iterator for ArchiveMemberIterator<'data, R> {
                     Some(member)
                 }
             },
+            Members::Nos {
+                ref mut entries,
+                stride,
+                slice_offset,
+                slice_bytes,
+                ..
+            } => {
+                if entries.len() < *stride || *stride == 0 {
+                    return None;
+                }
+                let (entry, rest) = entries.split_at(*stride);
+                *entries = rest;
+                let member =
+                    ArchiveMember::parse_nos(entry, self.names, *slice_offset, *slice_bytes);
+                if member.is_err() {
+                    *entries = &[];
+                }
+                Some(member)
+            }
         }
     }
 }
@@ -367,6 +471,8 @@ enum MemberHeader<'data> {
     Common(&'data archive::Header),
     /// AIX big archive header
     AixBig(&'data archive::AixHeader),
+    /// .NOS のアーカイブのメンバーの記述。
+    Nos(&'data nos::Member),
 }
 
 /// A partially parsed archive member.
@@ -497,6 +603,43 @@ impl<'data> ArchiveMember<'data> {
         })
     }
 
+    /// .NOS のアーカイブの、MEMBERS のエントリーを読む。
+    fn parse_nos(
+        entry: &'data [u8],
+        names: &'data [u8],
+        slice_offset: u64,
+        slice_bytes: u64,
+    ) -> read::Result<Self> {
+        let (member, _) = pod::from_bytes::<nos::Member>(entry)
+            .read_error(".NOS のアーカイブのメンバーの記述が読めない")?;
+        let name = Bytes(names)
+            .read_string_at(member.name.get(LE) as usize)
+            .read_error(".NOS のアーカイブのメンバーの名前が読めない")?;
+        let (offset, size) = (member.offset.get(LE), member.bytes.get(LE));
+        if offset % 8 != 0
+            || offset
+                .checked_add(size)
+                .map_or(true, |end| end > slice_bytes)
+        {
+            return Err(Error(".NOS のアーカイブのメンバーがスライスの外"));
+        }
+        Ok(ArchiveMember {
+            header: MemberHeader::Nos(member),
+            name,
+            offset: slice_offset + offset,
+            size,
+        })
+    }
+
+    /// .NOS のアーカイブのメンバーの種類（`nos::NOS_MEMBER_*`）。ほかの形式では `None`。
+    #[inline]
+    pub fn nos_kind(&self) -> Option<u32> {
+        match self.header {
+            MemberHeader::Nos(member) => Some(member.kind.get(LE)),
+            _ => None,
+        }
+    }
+
     /// Return the raw header that is common to many archive formats.
     ///
     /// Returns `None` if this archive does not use the common header format.
@@ -533,6 +676,7 @@ impl<'data> ArchiveMember<'data> {
         match &self.header {
             MemberHeader::Common(header) => parse_u64_digits(&header.date, 10),
             MemberHeader::AixBig(header) => parse_u64_digits(&header.date, 10),
+            MemberHeader::Nos(_) => None,
         }
     }
 
@@ -542,6 +686,7 @@ impl<'data> ArchiveMember<'data> {
         match &self.header {
             MemberHeader::Common(header) => parse_u64_digits(&header.uid, 10),
             MemberHeader::AixBig(header) => parse_u64_digits(&header.uid, 10),
+            MemberHeader::Nos(_) => None,
         }
     }
 
@@ -551,6 +696,7 @@ impl<'data> ArchiveMember<'data> {
         match &self.header {
             MemberHeader::Common(header) => parse_u64_digits(&header.gid, 10),
             MemberHeader::AixBig(header) => parse_u64_digits(&header.gid, 10),
+            MemberHeader::Nos(_) => None,
         }
     }
 
@@ -560,6 +706,7 @@ impl<'data> ArchiveMember<'data> {
         match &self.header {
             MemberHeader::Common(header) => parse_u64_digits(&header.mode, 8),
             MemberHeader::AixBig(header) => parse_u64_digits(&header.mode, 8),
+            MemberHeader::Nos(_) => None,
         }
     }
 
@@ -662,6 +809,12 @@ enum SymbolIteratorInternal<'data> {
         indices: slice::Iter<'data, U16<LE>>,
         names: Bytes<'data>,
     },
+    /// .NOS のアーカイブの SYMBOLS：名前の byte の昇順の `{name, member}` で、名前は STRINGS の中。
+    Nos {
+        entries: &'data [u8],
+        stride: usize,
+        names: &'data [u8],
+    },
 }
 
 impl<'data> ArchiveSymbolIterator<'data> {
@@ -670,9 +823,16 @@ impl<'data> ArchiveSymbolIterator<'data> {
         data: R,
         offset: u64,
         size: u64,
+        names: &'data [u8],
+        nos_stride: usize,
     ) -> Result<Self, ()> {
         let mut data = data.read_bytes_at(offset, size).map(Bytes)?;
         match kind {
+            ArchiveKind::Nos => Ok(ArchiveSymbolIterator(SymbolIteratorInternal::Nos {
+                entries: data.0,
+                stride: nos_stride,
+                names,
+            })),
             ArchiveKind::Unknown => Ok(ArchiveSymbolIterator(SymbolIteratorInternal::None)),
             ArchiveKind::Gnu => {
                 let offsets_count = data.read::<U32<BE>>()?.get(BE);
@@ -800,6 +960,29 @@ impl<'data> Iterator for ArchiveSymbolIterator<'data> {
                     })
                 }))
             }
+            SymbolIteratorInternal::Nos {
+                entries,
+                stride,
+                names,
+            } => {
+                if entries.len() < *stride || *stride == 0 {
+                    return None;
+                }
+                let (entry, rest) = entries.split_at(*stride);
+                *entries = rest;
+                let symbol = pod::from_bytes::<nos::ArchiveSymbol>(entry)
+                    .read_error(".NOS のアーカイブの索引のエントリーが読めない")
+                    .and_then(|(symbol, _)| {
+                        Bytes(names)
+                            .read_string_at(symbol.name.get(LE) as usize)
+                            .read_error(".NOS のアーカイブの索引の名前が読めない")
+                            .map(|name| ArchiveSymbol {
+                                name,
+                                offset: ArchiveOffset(symbol.member.get(LE).into()),
+                            })
+                    });
+                Some(symbol)
+            }
         }
     }
 
@@ -813,6 +996,16 @@ impl<'data> Iterator for ArchiveSymbolIterator<'data> {
             SymbolIteratorInternal::Coff { indices, .. } => {
                 // The `slice::Iter` is in the indices field for this variant
                 indices.size_hint()
+            }
+            SymbolIteratorInternal::Nos {
+                entries, stride, ..
+            } => {
+                let count = if *stride == 0 {
+                    0
+                } else {
+                    entries.len() / stride
+                };
+                (count, Some(count))
             }
         }
     }
@@ -835,6 +1028,8 @@ impl<'data> ArchiveSymbol<'data> {
     }
 
     /// Return the offset of the header for the member containing the symbol.
+    ///
+    /// .NOS のアーカイブでは、メンバーの番号（[`ArchiveFile::member`] がそのまま受ける）。
     #[inline]
     pub fn offset(&self) -> ArchiveOffset {
         self.offset

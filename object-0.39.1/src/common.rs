@@ -137,6 +137,8 @@ pub enum BinaryFormat {
     Pe,
     Wasm,
     Xcoff,
+    /// Nocturne の .NOS（オブジェクト、アーカイブ、イメージ）。
+    Nos,
 }
 
 impl BinaryFormat {
@@ -146,6 +148,8 @@ impl BinaryFormat {
     pub fn native_object() -> BinaryFormat {
         if cfg!(target_os = "windows") {
             BinaryFormat::Coff
+        } else if cfg!(target_os = "nocturne") {
+            BinaryFormat::Nos
         } else if cfg!(target_os = "macos") {
             BinaryFormat::MachO
         } else {
@@ -630,6 +634,13 @@ pub enum SectionFlags {
         /// `s_flags` field in the section header.
         s_flags: u32,
     },
+    /// .NOS のセクションの役割と旗。
+    Nos {
+        /// セクションの `role`（`NOS_ROLE_*`）。
+        role: u32,
+        /// セクションの `flags`（`NOS_SECTION_*`）。
+        flags: u32,
+    },
 }
 
 /// Symbol flags that are specific to each file format.
@@ -727,6 +738,11 @@ pub enum RelocationFlags {
         r_rtype: u8,
         /// `r_rsize` field in the XCOFF relocation.
         r_rsize: u8,
+    },
+    /// .NOS のリロケーションの種類。
+    Nos {
+        /// リロケーションの `kind`（x86-64 は `NOS_X86_64_*`）。
+        kind: u32,
     },
 }
 
