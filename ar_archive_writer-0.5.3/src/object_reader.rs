@@ -96,7 +96,8 @@ pub fn is_64_bit_symbolic_file(obj: &[u8]) -> bool {
         | object::FileKind::MachO64
         | object::FileKind::Pe64
         | object::FileKind::Xcoff64
-        | object::FileKind::MachOFat64 => true,
+        | object::FileKind::MachOFat64
+        | object::FileKind::Nos => true,
         object::FileKind::Elf32
         | object::FileKind::MachO32
         | object::FileKind::Pe32

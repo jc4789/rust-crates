@@ -15,6 +15,8 @@ pub enum ArchiveKind {
     Darwin64,
     Coff,
     AixBig,
+    /// .NOS のアーカイブ（Nocturne の `docs/nos.md` の 9 章）。
+    Nos,
 }
 
 pub(crate) mod big_archive {
