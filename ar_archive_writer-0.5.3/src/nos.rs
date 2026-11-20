@@ -1,14 +1,18 @@
 //! .NOS のアーカイブの書き（Nocturne の `docs/nos.md` の 9 章。形は `object::nos`）。
 //!
 //! メンバーは、.NOS のオブジェクト（`NOS_MEMBER_OBJECT`）か、リンカーが読まないツール用のデータ（`NOS_MEMBER_DATA`。
-//! rustc の `lib.rmeta`、rlib に束ねた C のアーカイブなど）。索引 SYMBOLS は、オブジェクトの GLOBAL と WEAK の定義を名前の byte の昇順に並べ、同じ名前は前のメンバー
-//! を指す。スライスの中は、ヘッダー、テーブルの一覧、STRINGS、MEMBERS、SYMBOLS、8 に揃えたメンバーの中身の順。
+//! rustc の `lib.rmeta`、rlib に束ねた C のアーカイブなど）。索引 SYMBOLS は形式が決める（`nos ar` と同じ）ので、
+//! 呼ぶ側のオブジェクトの読み手（`ObjectReader`）を使わず、ここでオブジェクトを読む：LOCAL でない定義（FILE の
+//! シンボルと空の名前を除く）を名前の byte の昇順に並べ、同じ名前は前のメンバーを指す。アーカイブのマシンは
+//! オブジェクトのメンバーのマシンで、全部が同じでなければならない。スライスの中は、ヘッダー、テーブルの一覧、
+//! STRINGS、MEMBERS、SYMBOLS、8 に揃えたメンバーの中身の順。
 
 use std::io::{self, Seek, Write};
 use std::mem::size_of;
 
 use object::pod::bytes_of;
-use object::{LittleEndian as LE, U32, U64, nos};
+use object::read::nos::NosFile;
+use object::{LittleEndian as LE, Object, ObjectSymbol, SymbolKind, U32, U64, nos};
 
 use crate::NewArchiveMember;
 
@@ -48,6 +52,29 @@ fn table(kind: u32, flags: u32, entry_bytes: usize, offset: usize, bytes: usize)
     }
 }
 
+/// オブジェクトのメンバー data（名前 name、番号 member）の索引の名前を symbols に足し、マシンを返す。
+fn index_object(
+    name: &str,
+    data: &[u8],
+    member: u32,
+    symbols: &mut Vec<(Vec<u8>, u32)>,
+) -> io::Result<u32> {
+    let unreadable =
+        |why: object::Error| invalid(format!("{name} は読める .NOS のオブジェクトでない（{why}）"));
+    let file = NosFile::<&[u8]>::parse(data).map_err(unreadable)?;
+    for symbol in file.symbols() {
+        if symbol.is_local() || symbol.is_undefined() || symbol.kind() == SymbolKind::File {
+            continue;
+        }
+        let symbol_name = symbol.name_bytes().map_err(unreadable)?;
+        if !symbol_name.is_empty() {
+            symbols.push((symbol_name.to_vec(), member));
+        }
+    }
+    nos::machine(file.architecture())
+        .ok_or_else(|| invalid(format!("{name} のアーキテクチャは .NOS に無い")))
+}
+
 pub(crate) fn write_nos_archive<W: Write + Seek>(
     w: &mut W,
     members: &[NewArchiveMember<'_>],
@@ -55,6 +82,7 @@ pub(crate) fn write_nos_archive<W: Write + Seek>(
     let mut strings = vec![0u8];
     let mut entries = Vec::with_capacity(members.len());
     let mut symbols: Vec<(Vec<u8>, u32)> = Vec::new();
+    let mut machine = None;
     let mut contents = Vec::new();
     for (index, member) in members.iter().enumerate() {
         let data = (*member.buf).as_ref();
@@ -65,16 +93,14 @@ pub(crate) fn write_nos_archive<W: Write + Seek>(
             _ => nos::NOS_MEMBER_DATA,
         };
         if kind == nos::NOS_MEMBER_OBJECT {
-            let readable = (member.object_reader.get_symbols)(data, &mut |name| {
-                symbols.push((name.to_vec(), number));
-                Ok(())
-            })?;
-            if !readable {
+            let object_machine = index_object(&member.member_name, data, number, &mut symbols)?;
+            if machine.is_some_and(|m| m != object_machine) {
                 return Err(invalid(format!(
-                    "{} は読める .NOS のオブジェクトでない",
+                    "{} のマシンが、ほかのオブジェクトのメンバーと違う",
                     member.member_name
                 )));
             }
+            machine = Some(object_machine);
         }
         let at = align_to(&mut contents, 8);
         contents.extend_from_slice(data);
@@ -141,5 +167,8 @@ pub(crate) fn write_nos_archive<W: Write + Seek>(
         tables: U64::new(LE, list as u64),
     };
     slice[..size_of::<nos::ArchiveHeader>()].copy_from_slice(bytes_of(&head));
-    w.write_all(&nos::write_container(nos::NOS_KIND_ARCHIVE, &slice))
+    let machine = machine.ok_or_else(|| {
+        invalid("オブジェクトのメンバーが無いので、アーカイブのマシンが決まらない".into())
+    })?;
+    w.write_all(&nos::write_container(nos::NOS_KIND_ARCHIVE, machine, &slice))
 }
