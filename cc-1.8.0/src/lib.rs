@@ -3525,6 +3525,11 @@ impl Build {
         dst: &Path,
         objs: &mut dyn Iterator<Item = &'a Path>,
     ) -> Result<(), Error> {
+        if self.get_target()?.os == "nocturne" {
+            let mut inputs = objs.chain(self.objects.iter().map(core::ops::Deref::deref));
+            return self.assemble_nos(dst, &mut inputs);
+        }
+
         // Delete the destination if it exists as we want to
         // create on the first iteration instead of appending.
         let _ = fs::remove_file(dst);
@@ -3615,6 +3620,49 @@ impl Build {
         }
 
         Ok(())
+    }
+
+    /// Nocturne のアーカイブは .NOS（Nocturne の `docs/nos.md` の 9 章）で、書くのは nos の道具の
+    /// `nos ar -o OUT @LIST`（LIST は入力の道を一行に一つ）。索引は書く時に作るので、`s` の段は無い。
+    /// nos ar は旗を持たないので、ARFLAGS と `ar_flag` は誤り。
+    fn assemble_nos<'a>(
+        &self,
+        dst: &Path,
+        inputs: &mut dyn Iterator<Item = &'a Path>,
+    ) -> Result<(), Error> {
+        let (mut cmd, _, any_flags) = self.try_get_archiver_and_flags()?;
+        if any_flags {
+            return Err(Error::new(
+                ErrorKind::InvalidArgument,
+                "nos ar は旗を持たない（ARFLAGS と ar_flag）",
+            ));
+        }
+        let mut list = String::new();
+        for input in inputs {
+            match input.to_str() {
+                Some(path) if !path.contains('\n') => {
+                    list.push_str(path);
+                    list.push('\n');
+                }
+                _ => {
+                    return Err(Error::new(
+                        ErrorKind::InvalidArgument,
+                        format!("{} は nos ar の一覧に書けない道", input.display()),
+                    ))
+                }
+            }
+        }
+        let list_path = dst.with_extension("list");
+        fs::write(&list_path, list).map_err(|e| {
+            Error::new(
+                ErrorKind::IOError,
+                format!("{} を書けない：{e}", list_path.display()),
+            )
+        })?;
+        let _ = fs::remove_file(dst);
+        let mut at = OsString::from("@");
+        at.push(&list_path);
+        run(cmd.arg("ar").arg("-o").arg(dst).arg(at), &self.cargo_output)
     }
 
     fn assemble_progressive(
@@ -4456,8 +4504,17 @@ impl Build {
                         cmd
                     }
                 } else if target.os == "nocturne" {
-                    // Nocturne のシステムの書庫の道具は llvm-ar と llvm-ranlib。
-                    name = format!("llvm-{tool}").into();
+                    // Nocturne のアーカイブは .NOS で、書くのは nos の道具の `nos ar`（assemble_nos）。
+                    // 索引は書く時に作るので、ranlib は無い。
+                    if tool != "ar" {
+                        return Err(Error::new(
+                            ErrorKind::ToolNotFound,
+                            format!(
+                                "Nocturne に {tool} は無い（.NOS のアーカイブの索引は nos ar が書く時に作る）"
+                            ),
+                        ));
+                    }
+                    name = "nos".into();
                     self.cmd(&name)
                 } else if target.os == "illumos" {
                     // The default 'ar' on illumos uses a non-standard flags,
