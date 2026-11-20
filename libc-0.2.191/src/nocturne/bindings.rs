@@ -1295,6 +1295,7 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_code_table>() == 16 && ::
 pub struct n_code_install {
     pub segments: *const n_code_segment,
     pub segment_count: u64,
+    pub faults: n_code_table,
     pub unwind: n_code_table,
     pub entries: n_code_table,
     pub names: n_code_table,
@@ -1305,7 +1306,7 @@ impl Default for n_code_install {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_code_install>() == 80 && ::core::mem::align_of::<n_code_install>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_code_install>() == 96 && ::core::mem::align_of::<n_code_install>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_procinfo {
