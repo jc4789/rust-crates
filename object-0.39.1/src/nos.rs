@@ -437,9 +437,18 @@ pub fn file_kind(data: &[u8]) -> Option<u32> {
     Some(u32::from_le_bytes([data[12], data[13], data[14], data[15]]))
 }
 
+/// アーキテクチャのスライスのマシン（`NOS_MACHINE_*`）。.NOS に無いアーキテクチャは `None`。
+pub fn machine(architecture: crate::Architecture) -> Option<u32> {
+    match architecture {
+        crate::Architecture::X86_64 => Some(NOS_MACHINE_X86_64),
+        _ => None,
+    }
+}
+
 /// スライスが一つのコンテナ（オブジェクトとアーカイブ）：ヘッダー、スライスの配列、8 に揃えたスライス。
+/// `machine` はスライスの中身のマシン（`NOS_MACHINE_*`）。
 #[cfg(any(feature = "read_core", feature = "write_core"))]
-pub fn write_container(kind: u32, slice: &[u8]) -> alloc::vec::Vec<u8> {
+pub fn write_container(kind: u32, machine: u32, slice: &[u8]) -> alloc::vec::Vec<u8> {
     let head = core::mem::size_of::<FileHeader>();
     let slices_at = head.next_multiple_of(8);
     let slice_at = (slices_at + core::mem::size_of::<Slice>()).next_multiple_of(8);
@@ -460,7 +469,7 @@ pub fn write_container(kind: u32, slice: &[u8]) -> alloc::vec::Vec<u8> {
     file.extend_from_slice(crate::pod::bytes_of(&header));
     file.resize(slices_at, 0);
     let descriptor = Slice {
-        machine: U32::new(LE, NOS_MACHINE_X86_64),
+        machine: U32::new(LE, machine),
         reserved: U32::new(LE, 0),
         offset: U64::new(LE, slice_at as u64),
         bytes: U64::new(LE, slice.len() as u64),

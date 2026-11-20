@@ -189,6 +189,9 @@ impl<'a> Object<'a> {
     }
 
     pub(crate) fn nos_write(&self, buffer: &mut dyn WritableBuffer) -> Result<()> {
+        let machine = nos::machine(self.architecture).ok_or_else(|| {
+            Error(format!(".NOS に無いアーキテクチャ {:?}", self.architecture))
+        })?;
         let mut strings = Strings(vec![0]);
         let mut group_of = vec![0u32; self.sections.len()];
         let mut groups = Vec::new();
@@ -429,7 +432,7 @@ impl<'a> Object<'a> {
         };
         slice[..core::mem::size_of::<nos::ObjectHeader>()].copy_from_slice(bytes_of(&head));
 
-        let file = nos::write_container(nos::NOS_KIND_OBJECT, &slice);
+        let file = nos::write_container(nos::NOS_KIND_OBJECT, machine, &slice);
         buffer
             .reserve(file.len())
             .map_err(|_| Error("書く先を確保できない".into()))?;
