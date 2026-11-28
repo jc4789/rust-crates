@@ -918,6 +918,7 @@ impl<'data, 'file, R: ReadRef<'data>> ObjectSection<'data> for NosSection<'data,
             nos::NOS_ROLE_DEBUG => SectionKind::Debug,
             nos::NOS_ROLE_DECLARATION => SectionKind::Linker,
             nos::NOS_ROLE_BLOB => SectionKind::Other,
+            nos::NOS_ROLE_STACK_SIZES => SectionKind::Metadata,
             _ => SectionKind::Unknown,
         }
     }

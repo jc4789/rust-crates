@@ -139,6 +139,8 @@ pub const NOS_IMAGE_BLOB_DATA: u32 = 14;
 pub const NOS_IMAGE_FORWARDS: u32 = 15;
 pub const NOS_IMAGE_REPLACEMENTS: u32 = 16;
 pub const NOS_IMAGE_TLS_ARGUMENTS: u32 = 17;
+/// DETACHED。`struct nos_stack_size`。
+pub const NOS_IMAGE_STACK_SIZES: u32 = 18;
 /// DWARF の部分のテーブルは `NOS_IMAGE_DWARF` + `NOS_DWARF_*`。
 pub const NOS_IMAGE_DWARF: u32 = 0x100;
 
@@ -183,6 +185,8 @@ pub const NOS_MIN_EXPORT: u64 = 16;
 pub const NOS_MIN_FORWARD: u64 = 16;
 pub const NOS_MIN_REPLACEMENT: u64 = 16;
 pub const NOS_MIN_TLS_ARGUMENT: u64 = 16;
+pub const NOS_MIN_STACK_SIZE: u64 = 16;
+pub const NOS_MIN_CONTRACT_SYMBOL: u64 = 16;
 
 /// プロバイダーの旗（`PROVIDES` の `flags`）。
 pub const NOS_PROVIDER_PROCESS: u32 = 0x1;
@@ -269,6 +273,14 @@ pub struct Name {
     pub flags: U32<LE>,
 }
 
+/// `struct nos_stack_size`。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct StackSize {
+    pub address: U64<LE>,
+    pub bytes: U64<LE>,
+}
+
 /// `struct nos_blob`。
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
@@ -298,6 +310,8 @@ pub const NOS_OBJECT_SECTIONS: u32 = 2;
 pub const NOS_OBJECT_SYMBOLS: u32 = 3;
 pub const NOS_OBJECT_RELOCATIONS: u32 = 4;
 pub const NOS_OBJECT_GROUPS: u32 = 5;
+/// `struct nos_contract_symbol`。CRITICAL でない。
+pub const NOS_OBJECT_CONTRACT_SYMBOLS: u32 = 6;
 
 pub const NOS_ROLE_CODE: u32 = 1;
 pub const NOS_ROLE_CONSTANT: u32 = 2;
@@ -311,6 +325,8 @@ pub const NOS_ROLE_UNWIND: u32 = 9;
 pub const NOS_ROLE_DEBUG: u32 = 10;
 pub const NOS_ROLE_DECLARATION: u32 = 11;
 pub const NOS_ROLE_BLOB: u32 = 12;
+/// 関数の固定のフレームの大きさの記録。マップしない。
+pub const NOS_ROLE_STACK_SIZES: u32 = 13;
 
 pub const NOS_SECTION_RETAIN: u32 = 0x1;
 pub const NOS_SECTION_MERGE: u32 = 0x2;
@@ -381,6 +397,16 @@ pub struct Relocation {
 }
 
 pub const NOS_GROUP_FIRST: u32 = 1;
+
+/// `struct nos_contract_symbol`：契約の宣言への未定義のシンボルの参照。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct ContractSymbol {
+    pub symbol: U32<LE>,
+    pub provider: U32<LE>,
+    pub major: U32<LE>,
+    pub since: U32<LE>,
+}
 
 /// `struct nos_group`。
 #[derive(Debug, Clone, Copy)]
@@ -479,12 +505,14 @@ unsafe_impl_pod!(
     Replacement,
     TlsArgument,
     Name,
+    StackSize,
     Blob,
     ObjectHeader,
     Section,
     Symbol,
     Relocation,
     Group,
+    ContractSymbol,
     ArchiveHeader,
     Member,
     ArchiveSymbol,
