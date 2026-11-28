@@ -9,6 +9,7 @@
 //! fat binary は、知っているアーキテクチャの最初のスライスを読む。
 
 use alloc::vec::Vec;
+use core::cmp;
 use core::fmt::Debug;
 use core::marker::PhantomData;
 use core::mem;
@@ -72,6 +73,20 @@ impl NosTable {
         }
         data.read_at::<T>(self.at + index * self.stride)
             .read_error(".NOS のテーブルのエントリーが読めない")
+    }
+
+    /// 後ろに欄を足した構造体のエントリー：知る分を読み、要素の大きさに足りない後ろの欄は 0（拡張の規則）。
+    fn entry_known<'data, T: Pod + Default, R: ReadRef<'data>>(&self, data: R, index: u64) -> Result<T> {
+        if index >= self.count() {
+            return Err(Error(".NOS のテーブルの番号が範囲の外"));
+        }
+        let take = cmp::min(self.stride, mem::size_of::<T>() as u64);
+        let bytes = data
+            .read_bytes_at(self.at + index * self.stride, take)
+            .read_error(".NOS のテーブルのエントリーが読めない")?;
+        let mut out = T::default();
+        crate::pod::bytes_of_mut(&mut out)[..take as usize].copy_from_slice(bytes);
+        Ok(out)
     }
 
     /// byte 列のテーブルの、offset から NUL までの名前。
@@ -187,6 +202,14 @@ pub(crate) fn entries_of<T: Pod>(table: NosTable) -> Result<NosTable> {
     Ok(table)
 }
 
+/// 後ろに欄を足した構造体のテーブル：要素は最初の大きさ（`nos::NOS_MIN_*`）以上。読むのは `entry_known`。
+pub(crate) fn entries_at_least(table: NosTable, min: u64) -> Result<NosTable> {
+    if table.stride < min {
+        return Err(Error(".NOS のテーブルのエントリーが小さすぎる"));
+    }
+    Ok(table)
+}
+
 /// byte 列のテーブルか。
 pub(crate) fn bytes_of(table: NosTable) -> Result<NosTable> {
     if table.stride != 0 {
@@ -208,6 +231,7 @@ pub struct NosFile<'data, R: ReadRef<'data> = &'data [u8]> {
     groups: NosTable,
     regions: NosTable,
     requires: NosTable,
+    provides: NosTable,
     imports: NosTable,
     exports: NosTable,
     names: NosTable,
@@ -233,6 +257,7 @@ impl<'data, R: ReadRef<'data>> NosFile<'data, R> {
             groups: NosTable::default(),
             regions: NosTable::default(),
             requires: NosTable::default(),
+            provides: NosTable::default(),
             imports: NosTable::default(),
             exports: NosTable::default(),
             names: NosTable::default(),
@@ -312,7 +337,7 @@ impl<'data, R: ReadRef<'data>> NosFile<'data, R> {
             bytes: u64::from(image.region_count.get(LE)) * region_bytes,
             stride: region_bytes,
         };
-        let mut found: [NosTable; 15] = Default::default();
+        let mut found: [NosTable; nos::NOS_IMAGE_TLS_ARGUMENTS as usize + 1] = Default::default();
         let mut dwarf = Vec::new();
         read_tables(
             self.data,
@@ -333,10 +358,17 @@ impl<'data, R: ReadRef<'data>> NosFile<'data, R> {
                     | nos::NOS_IMAGE_BLOB_DATA
                     | nos::NOS_IMAGE_RELOCATION_DATA => bytes_of(table)?,
                     nos::NOS_IMAGE_REQUIRES | nos::NOS_IMAGE_PROVIDES => {
-                        entries_of::<nos::Provider>(table)?
+                        entries_at_least(table, nos::NOS_MIN_PROVIDER)?
                     }
-                    nos::NOS_IMAGE_IMPORTS => entries_of::<nos::Import>(table)?,
-                    nos::NOS_IMAGE_EXPORTS => entries_of::<nos::Export>(table)?,
+                    nos::NOS_IMAGE_IMPORTS => entries_at_least(table, nos::NOS_MIN_IMPORT)?,
+                    nos::NOS_IMAGE_EXPORTS => entries_at_least(table, nos::NOS_MIN_EXPORT)?,
+                    nos::NOS_IMAGE_FORWARDS => entries_at_least(table, nos::NOS_MIN_FORWARD)?,
+                    nos::NOS_IMAGE_REPLACEMENTS => {
+                        entries_at_least(table, nos::NOS_MIN_REPLACEMENT)?
+                    }
+                    nos::NOS_IMAGE_TLS_ARGUMENTS => {
+                        entries_at_least(table, nos::NOS_MIN_TLS_ARGUMENT)?
+                    }
                     nos::NOS_IMAGE_NAMES => entries_of::<nos::Name>(table)?,
                     nos::NOS_IMAGE_BLOBS => entries_of::<nos::Blob>(table)?,
                     nos::NOS_IMAGE_RELOCATIONS
@@ -352,6 +384,7 @@ impl<'data, R: ReadRef<'data>> NosFile<'data, R> {
         self.image = Some(image);
         self.strings = found[nos::NOS_IMAGE_STRINGS as usize];
         self.requires = found[nos::NOS_IMAGE_REQUIRES as usize];
+        self.provides = found[nos::NOS_IMAGE_PROVIDES as usize];
         self.imports = found[nos::NOS_IMAGE_IMPORTS as usize];
         self.exports = found[nos::NOS_IMAGE_EXPORTS as usize];
         self.names = found[nos::NOS_IMAGE_NAMES as usize];
@@ -572,10 +605,15 @@ impl<'data, R: ReadRef<'data>> Object<'data> for NosFile<'data, R> {
     fn imports(&self) -> Result<Vec<Import<'data>>> {
         let mut imports = Vec::new();
         for i in 0..self.imports.count() {
-            let import = self.imports.entry::<nos::Import, _>(self.data, i)?;
-            let provider = self
-                .requires
-                .entry::<nos::Provider, _>(self.data, u64::from(import.provider.get(LE)))?;
+            let import = self.imports.entry_known::<nos::Import, _>(self.data, i)?;
+            // 自分の提供者へのインポート（NOS_IMPORT_OWN）の provider は PROVIDES の番号
+            let providers = if import.flags.get(LE) & nos::NOS_IMPORT_OWN != 0 {
+                &self.provides
+            } else {
+                &self.requires
+            };
+            let provider = providers
+                .entry_known::<nos::Provider, _>(self.data, u64::from(import.provider.get(LE)))?;
             imports.push(Import {
                 library: ByteString(self.strings.string(self.data, provider.name.get(LE))?),
                 name: ByteString(self.strings.string(self.data, import.name.get(LE))?),
@@ -587,7 +625,7 @@ impl<'data, R: ReadRef<'data>> Object<'data> for NosFile<'data, R> {
     fn exports(&self) -> Result<Vec<Export<'data>>> {
         let mut exports = Vec::new();
         for i in 0..self.exports.count() {
-            let export = self.exports.entry::<nos::Export, _>(self.data, i)?;
+            let export = self.exports.entry_known::<nos::Export, _>(self.data, i)?;
             exports.push(Export {
                 name: ByteString(self.strings.string(self.data, export.name.get(LE))?),
                 address: export.address.get(LE),

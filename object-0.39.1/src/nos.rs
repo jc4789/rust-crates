@@ -136,6 +136,9 @@ pub const NOS_IMAGE_NAMES: u32 = 11;
 pub const NOS_IMAGE_NAME_STRINGS: u32 = 12;
 pub const NOS_IMAGE_BLOBS: u32 = 13;
 pub const NOS_IMAGE_BLOB_DATA: u32 = 14;
+pub const NOS_IMAGE_FORWARDS: u32 = 15;
+pub const NOS_IMAGE_REPLACEMENTS: u32 = 16;
+pub const NOS_IMAGE_TLS_ARGUMENTS: u32 = 17;
 /// DWARF の部分のテーブルは `NOS_IMAGE_DWARF` + `NOS_DWARF_*`。
 pub const NOS_IMAGE_DWARF: u32 = 0x100;
 
@@ -173,33 +176,87 @@ pub fn dwarf_part_from_section_name(name: &[u8]) -> Option<u32> {
         .map(|index| index as u32 + 1)
 }
 
+/// 構造体の最初の大きさ（`NOS_MIN_*`）。読む側はこれより小さい要素を拒み、知る大きさに足りない後ろの欄は 0 と読む。
+pub const NOS_MIN_PROVIDER: u64 = 16;
+pub const NOS_MIN_IMPORT: u64 = 24;
+pub const NOS_MIN_EXPORT: u64 = 16;
+pub const NOS_MIN_FORWARD: u64 = 16;
+pub const NOS_MIN_REPLACEMENT: u64 = 16;
+pub const NOS_MIN_TLS_ARGUMENT: u64 = 16;
+
+/// プロバイダーの旗（`PROVIDES` の `flags`）。
+pub const NOS_PROVIDER_PROCESS: u32 = 0x1;
+pub const NOS_PROVIDER_SINGLE: u32 = 0x2;
+
 /// `struct nos_provider`。
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 #[repr(C)]
 pub struct Provider {
     pub name: U32<LE>,
     pub major: U32<LE>,
     pub minor: U32<LE>,
     pub flags: U32<LE>,
+    pub built: U32<LE>,
+    pub reserved: U32<LE>,
 }
 
+/// インポートの旗。
+pub const NOS_IMPORT_WEAK: u32 = 0x1;
+/// `provider` は自分の `PROVIDES` の番号。
+pub const NOS_IMPORT_OWN: u32 = 0x2;
+
 /// `struct nos_import`。
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 #[repr(C)]
 pub struct Import {
     pub slot: U64<LE>,
     pub addend: I64<LE>,
     pub provider: U32<LE>,
     pub name: U32<LE>,
+    pub flags: U32<LE>,
+    pub reserved: U32<LE>,
 }
 
+/// エクスポートの旗。
+pub const NOS_EXPORT_REPLACEABLE: u32 = 0x1;
+pub const NOS_EXPORT_EXCLUSIVE: u32 = 0x2;
+
 /// `struct nos_export`。
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 #[repr(C)]
 pub struct Export {
     pub address: U64<LE>,
     pub provider: U32<LE>,
     pub name: U32<LE>,
+    pub since: U32<LE>,
+    pub flags: U32<LE>,
+}
+
+/// `struct nos_forward`：転送のエクスポート。
+#[derive(Debug, Clone, Copy, Default)]
+#[repr(C)]
+pub struct Forward {
+    pub provider: U32<LE>,
+    pub name: U32<LE>,
+    pub target: U32<LE>,
+    pub since: U32<LE>,
+}
+
+/// `struct nos_replacement`。
+#[derive(Debug, Clone, Copy, Default)]
+#[repr(C)]
+pub struct Replacement {
+    pub address: U64<LE>,
+    pub provider: U32<LE>,
+    pub name: U32<LE>,
+}
+
+/// `struct nos_tls_argument`。
+#[derive(Debug, Clone, Copy, Default)]
+#[repr(C)]
+pub struct TlsArgument {
+    pub slot: U64<LE>,
+    pub offset: U64<LE>,
 }
 
 /// `struct nos_name`。
@@ -349,6 +406,7 @@ pub const NOS_X86_64_TLS_OFFSET32: u32 = 13;
 pub const NOS_X86_64_TLS_OFFSET64: u32 = 14;
 pub const NOS_X86_64_SECTION32: u32 = 15;
 pub const NOS_X86_64_SECTION64: u32 = 16;
+pub const NOS_X86_64_SLOT32_BRANCH: u32 = 17;
 
 // ---- アーカイブのスライス ----
 
@@ -397,7 +455,8 @@ pub const NOS_SECTION_RULES: &str = "nos.rules";
 pub const NOS_SECTION_KERNEL: &str = "nos.kernel";
 
 /// `nos.requires` と `nos.provides` のレコードの頭（`struct nos_provider_record`）。NUL 終端の名前が続き、レコードは
-/// 8 byte に揃う。
+/// 8 byte に揃う。`nos.provides` のレコードは、名前の NUL の後ろの、レコードの先頭から 4 に揃えた位置に u32 の旗
+/// （`NOS_PROVIDER_*`）を持つ（`bytes` がそこまで届かなければ 0）。
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
 pub struct ProviderRecord {
@@ -416,6 +475,9 @@ unsafe_impl_pod!(
     Provider,
     Import,
     Export,
+    Forward,
+    Replacement,
+    TlsArgument,
     Name,
     Blob,
     ObjectHeader,
