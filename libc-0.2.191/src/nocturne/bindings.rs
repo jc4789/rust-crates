@@ -28,6 +28,12 @@ pub const N_INPUT_HAS_HOVER: u32 = 64;
 pub const N_INPUT_HAS_ERASER: u32 = 128;
 pub const N_INPUT_ABSOLUTE: u32 = 256;
 pub const N_INPUT_HAS_LIGHTS: u32 = 512;
+pub const N_INPUT_RING_MAGIC: u32 = 827476302;
+pub const N_INPUT_RING_VERSION: u32 = 1;
+pub const N_INPUT_RING_SLOTS: u32 = 4096;
+pub const N_INPUT_RING_EVENTS_OFFSET: u32 = 4096;
+pub const N_INPUT_KEY_PRESSED: u32 = 1;
+pub const N_INPUT_KEY_REPEAT: u32 = 2;
 pub const N_INITIAL_ROOT_HANDLE: u32 = 0;
 pub const N_SERVICE_BIND: &[u8; 22] = b"Nocturne.Service.Bind\0";
 pub const N_PAGE_SIZE: u64 = 4096;
@@ -66,13 +72,17 @@ pub const N_ERR_NOT_CONNECTED: u32 = 31;
 pub const N_ERR_UNREACHABLE: u32 = 32;
 pub const N_ERR_PROTOCOL: u32 = 33;
 pub const N_ERR_WRONG_GENERATION: u32 = 34;
-pub const N_RESULT_CODES: u32 = 35;
-pub const N_ENTRY_SLOT_BYTES: u32 = 16;
-pub const N_ABI_GENERATION: u32 = 22;
+pub const N_ERR_SUSPENDED: u32 = 35;
+pub const N_ERR_INIT_CYCLE: u32 = 36;
+pub const N_RESULT_CODES: u32 = 37;
+pub const N_IMAGE_ENTRY: u32 = 1;
+pub const N_IMAGE_PROGRAM: u32 = 2;
+pub const N_IMAGE_NEW: u32 = 4;
+pub const N_IMAGE_DEPENDENCY: u32 = 0;
+pub const N_IMAGE_IMPLEMENTATION: u32 = 1;
 pub const N_KIND_DOCUMENT: u32 = 1;
 pub const N_KIND_FOLDER: u32 = 2;
 pub const N_KIND_CHANNEL: u32 = 3;
-pub const N_KIND_WINDOW: u32 = 4;
 pub const N_KIND_SHARED: u32 = 5;
 pub const N_KIND_APP: u32 = 6;
 pub const N_KIND_EVENTS: u32 = 7;
@@ -95,13 +105,17 @@ pub const N_KIND_GPU_ADAPTER: u32 = 24;
 pub const N_KIND_GPU_FENCE: u32 = 25;
 pub const N_KIND_GPU_POINT: u32 = 26;
 pub const N_KIND_GPU_BUFFER: u32 = 27;
-pub const N_KIND_RENDERER: u32 = 28;
 pub const N_KIND_CODE: u32 = 29;
+pub const N_KIND_DISPLAY_COMPOSITOR: u32 = 30;
+pub const N_KIND_DISPLAY_HEAD: u32 = 31;
+pub const N_KIND_INPUT_RING: u32 = 32;
+pub const N_KIND_BINDING: u32 = 33;
 pub const N_WATCH_NAME: u32 = 1;
 pub const N_WATCH_FOLDER: u32 = 2;
 pub const N_WATCH_CHANGES_MAX: u32 = 4294967295;
 pub const N_FOLDER_SYSTEM: &[u8; 19] = b"C:\\Nocturne\\System\0";
 pub const N_FOLDER_PROGRAMS: &[u8; 12] = b"C:\\Programs\0";
+pub const N_FOLDER_LIBRARIES: &[u8; 22] = b"C:\\Nocturne\\Libraries\0";
 pub const N_FOLDER_DRIVERS: &[u8; 20] = b"C:\\Nocturne\\Drivers\0";
 pub const N_FOLDER_FIRMWARE: &[u8; 21] = b"C:\\Nocturne\\Firmware\0";
 pub const N_FOLDER_CERTIFICATES: &[u8; 25] = b"C:\\Nocturne\\Certificates\0";
@@ -127,6 +141,8 @@ pub const N_STREAM_LOG: u32 = 4;
 pub const N_STREAMS_ALL: u32 = 7;
 pub const N_LAUNCH_MAX_BYTES: u64 = 4194304;
 pub const N_APP_STOP_TREE: u32 = 1;
+pub const N_FAULT_KINDS: u32 = 6;
+pub const N_LAUNCH_STAGES: u32 = 5;
 pub const N_EVENT_RECEIVABLE: u32 = 1;
 pub const N_EVENT_SENDABLE: u32 = 2;
 pub const N_EVENT_CLOSED: u32 = 4;
@@ -157,6 +173,8 @@ pub const N_SCHEDULE_DEADLINE: u32 = 1;
 pub const N_SCHEDULE_WEIGHT_DEFAULT: u32 = 1024;
 pub const N_SCHEDULE_PERIOD_MIN_NS: u64 = 125000;
 pub const N_SCHEDULE_PERIOD_MAX_NS: u64 = 1000000000;
+pub const N_SCHEDULE_SHARE_ONE: u32 = 65536;
+pub const N_SCHEDULE_SHARE_MOST: u32 = 61440;
 pub const N_THREAD_RUNNABLE: u32 = 0;
 pub const N_THREAD_WAITING: u32 = 1;
 pub const N_THREAD_ENDED: u32 = 2;
@@ -197,12 +215,27 @@ pub const N_DISPLAY_MODE_NATIVE: u32 = 2;
 pub const N_DISPLAY_MODE_VRR: u32 = 4;
 pub const N_DISPLAY_MODE_YCBCR420: u32 = 8;
 pub const N_DISPLAY_MODE_DSC: u32 = 16;
+pub const N_DISPLAY_MODE_VRR_NATIVE: u32 = 32;
+pub const N_DISPLAY_MODE_VRR_AVT: u32 = 64;
+pub const N_DISPLAY_MODE_VRR_NO_SEAMLESS: u32 = 128;
+pub const N_DISPLAY_MODE_VRR_INC_LIMITED: u32 = 256;
+pub const N_DISPLAY_MODE_VRR_DEC_LIMITED: u32 = 512;
+pub const N_DISPLAY_MODE_VRR_INC_JITTER: u32 = 1024;
+pub const N_DISPLAY_MODE_VRR_DEC_JITTER: u32 = 2048;
+pub const N_DISPLAY_MODE_DUAL_MODE: u32 = 4096;
 pub const N_DISPLAY_STATE_CONNECTED: u32 = 1;
 pub const N_DISPLAY_STATE_ON: u32 = 2;
 pub const N_DISPLAY_STATE_PRIMARY: u32 = 4;
 pub const N_DISPLAY_STATE_BACKLIGHT: u32 = 8;
 pub const N_DISPLAY_STATE_DEEP: u32 = 32;
+pub const N_DISPLAY_STATE_DSC: u32 = 64;
+pub const N_DISPLAY_STATE_DITHER: u32 = 128;
+pub const N_DISPLAY_STATE_TILED: u32 = 256;
+pub const N_DISPLAY_STATE_ARVR_HMD: u32 = 512;
+pub const N_DISPLAY_STATE_NATIVE_COLOR_DEFAULT: u32 = 1024;
 pub const N_DISPLAY_BRIGHTNESS_MAX: u32 = 1000;
+pub const N_DISPLAY_CONFIG_DITHER: u32 = 1;
+pub const N_DISPLAY_CONFIG_PRIMARIES: u32 = 2;
 pub const N_ARRANGE_PLACED: u32 = 1;
 pub const N_ARRANGE_PRIMARY: u32 = 2;
 pub const N_DISPLAY_SCALE_MIN: u32 = 100;
@@ -210,6 +243,8 @@ pub const N_DISPLAY_SCALE_MAX: u32 = 1000;
 pub const N_WIN_SUBMIT_LATEST: u32 = 1;
 pub const N_WIN_SURFACES_MAX: u32 = 8;
 pub const N_WIN_SIZE_MAX: u32 = 16384;
+pub const N_WIN_COLOR_SET_SPACE: u32 = 1;
+pub const N_WIN_COLOR_SET_HDR: u32 = 2;
 pub const N_POINTER_IMAGE_MAX: u32 = 256;
 pub const N_PLACE_NO_FOCUS: u32 = 1;
 pub const N_PLACE_BLEND: u32 = 2;
@@ -223,6 +258,7 @@ pub const N_DISPLAY_PLANE_PRIMARY: u32 = 0;
 pub const N_DISPLAY_PLANE_OVERLAY: u32 = 1;
 pub const N_DISPLAY_PLANE_CURSOR: u32 = 2;
 pub const N_DISPLAY_PLANE_SCALE: u32 = 1;
+pub const N_DISPLAY_PLANE_FRONT: u32 = 2;
 pub const N_DISPLAY_HEAD_VBLANK: u32 = 1;
 pub const N_DISPLAY_HEAD_VRR: u32 = 2;
 pub const N_DISPLAY_HEAD_HDR: u32 = 4;
@@ -231,18 +267,32 @@ pub const N_DISPLAY_CONNECTOR_BACKLIGHT: u32 = 1;
 pub const N_DISPLAY_LINK_VRR: u32 = 1;
 pub const N_DISPLAY_LINK_FIXED: u32 = 2;
 pub const N_DISPLAY_LINK_YCBCR420: u32 = 4;
+pub const N_DISPLAY_LINK_YCBCR444: u32 = 8;
+pub const N_DISPLAY_LINK_YCBCR422: u32 = 16;
+pub const N_DISPLAY_LINK_DSC: u32 = 32;
+pub const N_DISPLAY_DSC_FMT_RGB: u32 = 1;
+pub const N_DISPLAY_DSC_FMT_YCBCR444: u32 = 2;
+pub const N_DISPLAY_DSC_FMT_SIMPLE_422: u32 = 4;
+pub const N_DISPLAY_DSC_FMT_NATIVE_422: u32 = 8;
+pub const N_DISPLAY_DSC_FMT_NATIVE_420: u32 = 16;
 pub const N_DISPLAY_COMMIT_TEST: u32 = 1;
 pub const N_DISPLAY_COMMIT_MODESET: u32 = 2;
 pub const N_DISPLAY_COMMIT_VARIABLE: u32 = 4;
+pub const N_DISPLAY_COMMIT_DSC: u32 = 8;
+pub const N_DISPLAY_COMMIT_DITHER: u32 = 16;
 pub const N_DISPLAY_BUFFER_CONTIGUOUS: u32 = 1;
 pub const N_DISPLAY_BACKLIGHT_READ: u32 = 4294967295;
-pub const N_RENDER_PATIENCE_NS: u64 = 1000000000;
-pub const N_RENDER_OUTPUTS_MAX: u32 = 4;
+pub const N_DISPLAY_HEAD_STATE_ON: u32 = 1;
+pub const N_DISPLAY_HEAD_STATE_SUSPENDED: u32 = 2;
+pub const N_DISPLAY_HEAD_STATE_FRONT: u32 = 4;
+pub const N_DISPLAY_HEAD_COMMIT_VARIABLE: u32 = 1;
+pub const N_DISPLAY_HEAD_COMMIT_TEST: u32 = 2;
+pub const N_DISPLAY_HEAD_DAMAGE_MAX: u32 = 8;
 pub const N_GPU_DISPLAY: u32 = 1;
-pub const N_GPU_CPU_DRIVER: &[u8; 19] = b"vulkan-cpu.library\0";
-pub const N_GPU_DRIVER_ABI: u32 = 3;
+pub const N_GPU_CPU_DRIVER: &[u8; 16] = b"vulkan-cpu.NLIB\0";
 pub const N_GPU_SURFACE_WINDOW: u32 = 16;
 pub const N_GPU_LAYOUT_LINEAR: u64 = 0;
+pub const N_GPU_BUFFER_FIRST_BYTES: u32 = 48;
 pub const N_NET_ADAPTER_PRESENT: u32 = 1;
 pub const N_NET_ADAPTER_LINK: u32 = 2;
 pub const N_NET_ADAPTER_LOOPBACK: u32 = 4;
@@ -316,6 +366,7 @@ pub const N_BOOT_RECORD_MAGIC: u32 = 1413634638;
 pub const N_BOOT_RECORD_FORMAT: u32 = 2;
 pub const N_BOOT_RECORD_SLOT: u32 = 4096;
 pub const N_BOOT_RECORD_BYTES: u32 = 8192;
+pub const N_TIME_ZONE_NAME_MAX: u32 = 40;
 pub const N_HOST_LABEL_MAX: u32 = 63;
 pub const N_DOMAIN_PROGRAM: u32 = 4294967295;
 pub const N_SETTING_LABEL_MAX: u32 = 64;
@@ -432,6 +483,7 @@ pub const N_OFFER_INPUT: u32 = 1868982529;
 pub const N_OFFER_SCREEN: u32 = 1868985089;
 pub const N_OFFER_GPU: u32 = 1868982017;
 pub const N_DMA_NODE_DEVICE: i32 = -1;
+pub const N_TIME_ZONE_ABBREVIATION_MAX: u32 = 8;
 pub const N_LINE_SECRET: u32 = 1;
 pub const N_LINE_INTERRUPTED: i32 = -2;
 pub const N_NET_IP_TEXT_BYTES: u32 = 64;
@@ -443,14 +495,14 @@ pub const N_SERVICE_PROGRAM_MAX: u32 = 64;
 pub const N_SERVICE_MANAGER: &[u8; 9] = b"services\0";
 pub const N_SERVICE_HANDLE_CONTROL: u32 = 0;
 pub const N_SERVICE_READY: u32 = 1;
-pub const N_DOCUMENT_WINDOW_PROGRAM: &[u8; 25] = b"C:\\Nocturne\\System\\files\0";
+pub const N_DOCUMENT_WINDOW_PROGRAM: &[u8; 29] = b"C:\\Nocturne\\System\\files.NOS\0";
 pub const N_DOCUMENT_WINDOW_HANDLE: u32 = 0;
 pub const N_ACCOUNT_NAME_MAX: u32 = 64;
 pub const N_ACCOUNT_PASSWORD_MAX: u32 = 256;
 pub const N_ACCOUNT_FOLDER_MAX: u32 = 96;
 pub const N_PROGRAM_MENU: u32 = 1;
 pub const N_PROGRAM_DESKTOP: u32 = 2;
-pub const N_PROGRAM_SYSTEM: u32 = 4;
+pub const N_PROGRAM_INPUT_METHOD: u32 = 4;
 pub const N_PROGRAM_ANY_TYPE: &[u8; 2] = b"*\0";
 pub const N_MACHINE_CHOSEN: u32 = 1;
 pub const N_DNS_FAMILY_IPV4: u32 = 1;
@@ -726,12 +778,6 @@ pub const TMP_MAX: u32 = 2147483647;
 pub const _PRINTF_NAN_LEN_MAX: u32 = 4;
 pub const __STDC_VERSION_UCHAR_H__: i64 = 202311;
 pub const __STDC_VERSION_WCHAR_H__: i64 = 202311;
-pub const N_ENTRY_CLOCK_MONOTONIC: u32 = 480;
-pub const N_ENTRY_CLOCK_BOOT: u32 = 481;
-pub const N_ENTRY_CLOCK_WALL: u32 = 482;
-pub const N_ENTRY_CLOCK_TSC_HZ: u32 = 483;
-pub const N_ENTRY_CLOCK_MACHINE_OFFSET: u32 = 484;
-pub const N_ENTRY_SLOTS: u32 = 485;
 pub const N_POINTER_DEFAULT: u32 = 0;
 pub const N_POINTER_NONE: u32 = 1;
 pub const N_POINTER_CONTEXT_MENU: u32 = 2;
@@ -953,6 +999,13 @@ impl Default for n_hid_request {
     }
 }
 const _: () = ::core::assert!(::core::mem::size_of::<n_hid_request>() == 32 && ::core::mem::align_of::<n_hid_request>() == 8);
+pub type n_input_event_kind = crate::c_uint;
+pub const N_INPUT_EV_KEY: n_input_event_kind = 1;
+pub const N_INPUT_EV_MOTION: n_input_event_kind = 2;
+pub const N_INPUT_EV_POSITION: n_input_event_kind = 3;
+pub const N_INPUT_EV_CONTACT: n_input_event_kind = 4;
+pub const N_INPUT_EV_DEVICES: n_input_event_kind = 5;
+pub const N_INPUT_EV_RESUMED: n_input_event_kind = 6;
 pub type n_class = crate::c_uint;
 pub const N_CLASS_USER: n_class = 0;
 pub const N_CLASS_ADMIN: n_class = 1;
@@ -987,24 +1040,73 @@ pub const N_CAP_NETWORK: n_cap = 10;
 pub const N_CAP_CLOCK: n_cap = 11;
 pub const N_CAP_DISPLAY: n_cap = 12;
 pub const N_CAP_AUDIO_DEVICE: n_cap = 13;
-pub const N_CAP_RENDERER: n_cap = 14;
-pub const N_CAP_COUNT: n_cap = 15;
+pub const N_CAP_COMPOSITOR: n_cap = 15;
+pub const N_CAP_REALTIME_SCHEDULE: n_cap = 16;
+pub const N_CAP_EXECUTE: n_cap = 17;
+pub const N_CAP_COUNT: n_cap = 18;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct n_image_range {
+    pub address: u64,
+    pub bytes: u64,
+}
+impl Default for n_image_range {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_image_range>() == 16 && ::core::mem::align_of::<n_image_range>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_image {
     pub base: u64,
+    pub span: u64,
     pub entry: u64,
-    pub tls_template: u64,
-    pub tls_template_bytes: u64,
-    pub tls_memory_bytes: u64,
+    pub init: n_image_range,
+    pub fini: n_image_range,
+    pub tls: n_image_range,
+    pub tls_bytes: u64,
     pub tls_align: u64,
+    pub unwind_index: n_image_range,
+    pub unwind: n_image_range,
+    pub tls_offset: i64,
+    pub tls_number: u32,
+    pub flags: u32,
 }
 impl Default for n_image {
     fn default() -> Self {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_image>() == 48 && ::core::mem::align_of::<n_image>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_image>() == 136 && ::core::mem::align_of::<n_image>() == 8);
+pub type n_link_reason = crate::c_uint;
+pub const N_LINK_PROVIDER: n_link_reason = 1;
+pub const N_LINK_VERSION: n_link_reason = 2;
+pub const N_LINK_SYMBOL: n_link_reason = 3;
+pub const N_LINK_CYCLE: n_link_reason = 4;
+pub const N_LINK_SINGLE: n_link_reason = 5;
+pub const N_LINK_REPLACEMENT: n_link_reason = 6;
+pub const N_LINK_ABI: n_link_reason = 7;
+pub const N_LINK_KIND: n_link_reason = 8;
+pub const N_LINK_CONFLICT: n_link_reason = 9;
+pub const N_LINK_RUNTIME: n_link_reason = 10;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct n_link_failure {
+    pub reason: u32,
+    pub major: u32,
+    pub minor: u32,
+    pub reserved: u32,
+    pub image: [crate::c_char; 128],
+    pub provider: [crate::c_char; 128],
+    pub symbol: [crate::c_char; 256],
+}
+impl Default for n_link_failure {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_link_failure>() == 528 && ::core::mem::align_of::<n_link_failure>() == 4);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_entry {
@@ -1080,13 +1182,14 @@ pub struct n_launch {
     pub interrupts: i32,
     pub identity_grant: i32,
     pub identity: *const n_identity,
+    pub pinnable: u64,
 }
 impl Default for n_launch {
     fn default() -> Self {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_launch>() == 80 && ::core::mem::align_of::<n_launch>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_launch>() == 88 && ::core::mem::align_of::<n_launch>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_app_info {
@@ -1101,6 +1204,52 @@ impl Default for n_app_info {
     }
 }
 const _: () = ::core::assert!(::core::mem::size_of::<n_app_info>() == 44 && ::core::mem::align_of::<n_app_info>() == 4);
+pub type n_fault_kind = crate::c_uint;
+pub const N_FAULT_RETRY: n_fault_kind = 1;
+pub const N_FAULT_ZERO: n_fault_kind = 2;
+pub const N_FAULT_IMAGE: n_fault_kind = 3;
+pub const N_FAULT_SHARED: n_fault_kind = 4;
+pub const N_FAULT_REFUSED: n_fault_kind = 5;
+pub const N_FAULT_NO_MEMORY: n_fault_kind = 6;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct n_fault_counts {
+    pub kinds: [u64; 6],
+    pub made: u64,
+    pub mapped: u64,
+    pub waited: u64,
+    pub ns: u64,
+}
+impl Default for n_fault_counts {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_fault_counts>() == 80 && ::core::mem::align_of::<n_fault_counts>() == 8);
+pub type n_launch_stage = crate::c_uint;
+pub const N_LAUNCH_REQUESTED: n_launch_stage = 1;
+pub const N_LAUNCH_OPENED: n_launch_stage = 2;
+pub const N_LAUNCH_PLACED: n_launch_stage = 3;
+pub const N_LAUNCH_STARTED: n_launch_stage = 4;
+pub const N_LAUNCH_ENDED: n_launch_stage = 5;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct n_app_stats {
+    pub bytes: u32,
+    pub reserved: u32,
+    pub stage_ns: [u64; 5],
+    pub faults: n_fault_counts,
+    pub private_pages: u64,
+    pub shared_pages: u64,
+    pub first_private_pages: u64,
+    pub first_shared_pages: u64,
+}
+impl Default for n_app_stats {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_app_stats>() == 160 && ::core::mem::align_of::<n_app_stats>() == 8);
 pub type n_app_end_kind = crate::c_uint;
 pub const N_APP_END_EXITED: n_app_end_kind = 1;
 pub const N_APP_END_ABORTED: n_app_end_kind = 2;
@@ -1350,6 +1499,22 @@ impl Default for n_sysinfo {
 const _: () = ::core::assert!(::core::mem::size_of::<n_sysinfo>() == 176 && ::core::mem::align_of::<n_sysinfo>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct n_thread_stats {
+    pub bytes: u32,
+    pub sched_class: u32,
+    pub cpu_ns: u64,
+    pub dl_throttles: u64,
+    pub dl_period_ns: u64,
+    pub dl_reserve_ns: u64,
+}
+impl Default for n_thread_stats {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_thread_stats>() == 40 && ::core::mem::align_of::<n_thread_stats>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct n_cpuinfo {
     pub version: u32,
     pub detected_cpus: u32,
@@ -1489,19 +1654,18 @@ pub const N_POWER_REASON_APP_DRIVER: n_power_reason = 7;
 pub const N_POWER_REASON_DISK_FLUSH: n_power_reason = 8;
 pub const N_POWER_REASON_CPU_STOP: n_power_reason = 9;
 pub const N_POWER_REASON_FIRMWARE: n_power_reason = 10;
-pub const N_POWER_REASON_LOW_ROOM: n_power_reason = 11;
-pub const N_POWER_REASON_NOT_ON_DISK: n_power_reason = 12;
-pub const N_POWER_REASON_NO_MEMORY: n_power_reason = 13;
-pub const N_POWER_REASON_NO_SPACE: n_power_reason = 14;
-pub const N_POWER_REASON_IMAGE_TOO_LARGE: n_power_reason = 15;
-pub const N_POWER_REASON_STORE_WRITE: n_power_reason = 16;
-pub const N_POWER_REASON_NO_SEAL: n_power_reason = 17;
-pub const N_POWER_REASON_READ_ONLY: n_power_reason = 18;
-pub const N_POWER_REASON_HEAT_HOT: n_power_reason = 19;
-pub const N_POWER_REASON_HEAT_CRITICAL: n_power_reason = 20;
-pub const N_POWER_REASON_BATTERY_CRITICAL: n_power_reason = 21;
-pub const N_POWER_REASON_HEAT_WARM: n_power_reason = 22;
-pub const N_POWER_REASON_COUNT: n_power_reason = 23;
+pub const N_POWER_REASON_NOT_ON_DISK: n_power_reason = 11;
+pub const N_POWER_REASON_NO_MEMORY: n_power_reason = 12;
+pub const N_POWER_REASON_NO_SPACE: n_power_reason = 13;
+pub const N_POWER_REASON_IMAGE_TOO_LARGE: n_power_reason = 14;
+pub const N_POWER_REASON_STORE_WRITE: n_power_reason = 15;
+pub const N_POWER_REASON_NO_SEAL: n_power_reason = 16;
+pub const N_POWER_REASON_READ_ONLY: n_power_reason = 17;
+pub const N_POWER_REASON_HEAT_HOT: n_power_reason = 18;
+pub const N_POWER_REASON_HEAT_CRITICAL: n_power_reason = 19;
+pub const N_POWER_REASON_BATTERY_CRITICAL: n_power_reason = 20;
+pub const N_POWER_REASON_HEAT_WARM: n_power_reason = 21;
+pub const N_POWER_REASON_COUNT: n_power_reason = 22;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_power_state {
@@ -1675,11 +1839,16 @@ pub const N_CONNECTOR_FIRMWARE: n_connector = 5;
 pub type n_display_encoding = crate::c_uint;
 pub const N_DISPLAY_ENCODING_DEVICE: n_display_encoding = 0;
 pub const N_DISPLAY_ENCODING_RGB: n_display_encoding = 1;
-pub const N_DISPLAY_ENCODING_YCBCR420: n_display_encoding = 2;
-pub const N_DISPLAY_ENCODING_DSC: n_display_encoding = 3;
+pub const N_DISPLAY_ENCODING_YCBCR444: n_display_encoding = 2;
+pub const N_DISPLAY_ENCODING_YCBCR422: n_display_encoding = 3;
+pub const N_DISPLAY_ENCODING_YCBCR420: n_display_encoding = 4;
 pub type n_display_range = crate::c_uint;
 pub const N_DISPLAY_RANGE_FULL: n_display_range = 0;
 pub const N_DISPLAY_RANGE_LIMITED: n_display_range = 1;
+pub type n_display_panel_tech = crate::c_uint;
+pub const N_DISPLAY_PANEL_UNKNOWN: n_display_panel_tech = 0;
+pub const N_DISPLAY_PANEL_LCD: n_display_panel_tech = 1;
+pub const N_DISPLAY_PANEL_OLED: n_display_panel_tech = 2;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_win_surface {
@@ -1839,13 +2008,20 @@ pub struct n_display_link {
     pub timings: *const n_display_timing,
     pub dsc_min_bpp_x16: u32,
     pub dsc_max_bpp_x16: u32,
+    pub dsc_bpp_inc_x16: u32,
+    pub dsc_formats: u32,
+    pub dsc_slice_mask: u32,
+    pub dsc_max_slice_width: u32,
+    pub dsc_version_minor: u16,
+    pub dsc_linebuf_depth: u16,
+    pub reserved: u32,
 }
 impl Default for n_display_link {
     fn default() -> Self {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_display_link>() == 40 && ::core::mem::align_of::<n_display_link>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_display_link>() == 64 && ::core::mem::align_of::<n_display_link>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_display_branch {
@@ -1988,21 +2164,15 @@ impl Default for n_display_event {
     }
 }
 const _: () = ::core::assert!(::core::mem::size_of::<n_display_event>() == 24 && ::core::mem::align_of::<n_display_event>() == 8);
-pub type n_render_request_kind = crate::c_uint;
-pub const N_RENDER_REQUEST_SCREEN: n_render_request_kind = 1;
-pub const N_RENDER_REQUEST_SURFACE: n_render_request_kind = 2;
-pub const N_RENDER_REQUEST_SURFACE_GONE: n_render_request_kind = 3;
-pub const N_RENDER_REQUEST_FRAME: n_render_request_kind = 4;
-pub const N_RENDER_REQUEST_READ: n_render_request_kind = 5;
-pub type n_render_surface_kind = crate::c_uint;
-pub const N_RENDER_SURFACE_MEMORY: n_render_surface_kind = 0;
-pub const N_RENDER_SURFACE_GPU: n_render_surface_kind = 1;
-pub type n_render_blend = crate::c_uint;
-pub const N_RENDER_COPY: n_render_blend = 0;
-pub const N_RENDER_ALPHA: n_render_blend = 1;
-pub type n_render_output_kind = crate::c_uint;
-pub const N_RENDER_OUTPUT_MEMORY: n_render_output_kind = 0;
-pub const N_RENDER_OUTPUT_GPU: n_render_output_kind = 1;
+pub type n_display_head_event_kind = crate::c_uint;
+pub const N_DISPLAY_HEAD_EVENT_DONE: n_display_head_event_kind = 1;
+pub const N_DISPLAY_HEAD_EVENT_VBLANK: n_display_head_event_kind = 2;
+pub const N_DISPLAY_HEAD_EVENT_LOST: n_display_head_event_kind = 3;
+pub const N_DISPLAY_HEAD_EVENT_MODE_CHANGED: n_display_head_event_kind = 4;
+pub type n_display_buffer_source = crate::c_uint;
+pub const N_DISPLAY_BUF_SRC_SHARED: n_display_buffer_source = 1;
+pub const N_DISPLAY_BUF_SRC_GPU: n_display_buffer_source = 2;
+pub const N_DISPLAY_BUF_SRC_DRIVER: n_display_buffer_source = 3;
 pub type n_gpu_priority = crate::c_uint;
 pub const N_GPU_PRIORITY_APPLICATION: n_gpu_priority = 0;
 pub const N_GPU_PRIORITY_COMPOSITOR: n_gpu_priority = 1;
@@ -2617,12 +2787,6 @@ pub const N_DOMAIN_NETWORK: n_setting_domain = 6;
 pub const N_DOMAIN_TIME: n_setting_domain = 7;
 pub const N_DOMAIN_LANGUAGE: n_setting_domain = 8;
 pub const N_DOMAIN_COUNT: n_setting_domain = 9;
-pub type n_boot_key = crate::c_uint;
-pub const N_BOOT_IOMMU: n_boot_key = 0;
-pub const N_BOOT_SMP: n_boot_key = 1;
-pub const N_BOOT_RESUME: n_boot_key = 2;
-pub const N_BOOT_PROFILE: n_boot_key = 3;
-pub const N_BOOT_KEY_COUNT: n_boot_key = 4;
 pub type n_audio_key = crate::c_uint;
 pub const N_AUDIO_VOLUME: n_audio_key = 0;
 pub const N_AUDIO_MUTED: n_audio_key = 1;
@@ -2677,8 +2841,7 @@ pub const N_UNIT_LEVEL: n_setting_unit = 0;
 pub const N_UNIT_MILLISECONDS: n_setting_unit = 1;
 pub const N_UNIT_MINUTES: n_setting_unit = 2;
 pub const N_UNIT_PERCENT: n_setting_unit = 3;
-pub const N_UNIT_UTC_OFFSET_MINUTES: n_setting_unit = 4;
-pub const N_UNIT_PORT: n_setting_unit = 5;
+pub const N_UNIT_PORT: n_setting_unit = 4;
 pub type n_setting_scope = crate::c_uint;
 pub const N_SCOPE_MACHINE: n_setting_scope = 0;
 pub const N_SCOPE_USER: n_setting_scope = 1;
@@ -2718,7 +2881,7 @@ pub const N_REGION_NETWORK: n_private_region = 5;
 pub const N_REGION_TIME: n_private_region = 6;
 pub const N_REGION_FIRST_FREE: n_private_region = 16;
 pub type n_time_setting_key = crate::c_uint;
-pub const N_TIME_ZONE_MINUTES: n_time_setting_key = 0;
+pub const N_TIME_ZONE: n_time_setting_key = 0;
 pub const N_TIME_SYNC: n_time_setting_key = 1;
 pub const N_TIME_SERVER: n_time_setting_key = 2;
 pub type n_network_setting_key = crate::c_uint;
@@ -2769,6 +2932,7 @@ pub const N_APPLY_NONE: n_setting_apply = 3;
 pub type n_setting_form = crate::c_uint;
 pub const N_FORM_ANY: n_setting_form = 0;
 pub const N_FORM_HOST_LABEL: n_setting_form = 1;
+pub const N_FORM_TIME_ZONE: n_setting_form = 2;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_setting_decl {
@@ -2879,6 +3043,45 @@ pub const N_POWER_ANSWER_NOTHING: n_power_answer = 0;
 pub const N_POWER_ANSWER_SLEEP: n_power_answer = 1;
 pub const N_POWER_ANSWER_HIBERNATE: n_power_answer = 2;
 pub const N_POWER_ANSWER_OFF: n_power_answer = 3;
+pub type n_textinput_service_key = crate::c_uint;
+pub const N_INPUT_METHOD: n_textinput_service_key = 12;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct nos_file {
+    pub magic: [u8; 8],
+    pub format: u32,
+    pub kind: u32,
+    pub head_bytes: u32,
+    pub slice_count: u32,
+    pub slice_bytes: u32,
+    pub table_count: u32,
+    pub table_bytes: u32,
+    pub reserved: u32,
+    pub slices: u64,
+    pub tables: u64,
+}
+impl Default for nos_file {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<nos_file>() == 56 && ::core::mem::align_of::<nos_file>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct nos_table {
+    pub type_: u32,
+    pub flags: u32,
+    pub entry_bytes: u32,
+    pub reserved: u32,
+    pub offset: u64,
+    pub bytes: u64,
+}
+impl Default for nos_table {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<nos_table>() == 32 && ::core::mem::align_of::<nos_table>() == 8);
 pub type n_hal_resource_kind = crate::c_uint;
 pub const N_HAL_MEMORY: n_hal_resource_kind = 0;
 pub const N_HAL_PORT: n_hal_resource_kind = 1;
@@ -2996,14 +3199,15 @@ pub struct n_hal_device {
     pub reach: u32,
     pub why: u32,
     pub why_device: u32,
-    pub reserved: u32,
+    pub driver_roles: u32,
+    pub driver_caps: u64,
 }
 impl Default for n_hal_device {
     fn default() -> Self {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_hal_device>() == 96 && ::core::mem::align_of::<n_hal_device>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_hal_device>() == 104 && ::core::mem::align_of::<n_hal_device>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_hal_interrupt_want {
@@ -3167,6 +3371,33 @@ impl Default for canvas_t {
     }
 }
 const _: () = ::core::assert!(::core::mem::size_of::<canvas_t>() == 56 && ::core::mem::align_of::<canvas_t>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct nos_source {
+    pub read: ::core::option::Option<unsafe extern "C" fn(*mut crate::c_void, u64, *mut crate::c_void, usize) -> crate::c_int>,
+    pub context: *mut crate::c_void,
+    pub bytes: u64,
+}
+impl Default for nos_source {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<nos_source>() == 24 && ::core::mem::align_of::<nos_source>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct nos_file_view {
+    pub head: nos_file,
+    pub tables: [nos_table; 10],
+    pub present: [bool; 10],
+    pub entries: [u64; 10],
+}
+impl Default for nos_file_view {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<nos_file_view>() == 472 && ::core::mem::align_of::<nos_file_view>() == 8);
 pub type n_handle = i32;
 pub type n_result = i64;
 #[repr(C)]
@@ -3179,6 +3410,25 @@ pub struct n_audio_stream {
 pub struct n_audio_capture {
     _unused: [u8; 0],
 }
+#[repr(C)]
+#[derive(Debug)]
+pub struct n_time_zone {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct n_time_zone_offset {
+    pub seconds: i32,
+    pub daylight_saving: i32,
+    pub daylight: bool,
+    pub abbreviation: [crate::c_char; 8],
+}
+impl Default for n_time_zone_offset {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_time_zone_offset>() == 20 && ::core::mem::align_of::<n_time_zone_offset>() == 4);
 #[repr(C)]
 #[derive(Debug)]
 pub struct FILE {
@@ -3212,6 +3462,19 @@ impl Default for n_hal_ledger {
     }
 }
 const _: () = ::core::assert!(::core::mem::size_of::<n_hal_ledger>() == 40 && ::core::mem::align_of::<n_hal_ledger>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct n_nos_document {
+    pub document: n_handle,
+    pub source: nos_source,
+    pub file: nos_file_view,
+}
+impl Default for n_nos_document {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_nos_document>() == 504 && ::core::mem::align_of::<n_nos_document>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_line_edit {
@@ -3280,13 +3543,14 @@ pub struct window {
     pub presented: u64,
     pub scale_percent: u32,
     pub screen: u32,
+    pub comp: *mut crate::c_void,
 }
 impl Default for window {
     fn default() -> Self {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<window>() == 2520 && ::core::mem::align_of::<window>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<window>() == 2528 && ::core::mem::align_of::<window>() == 8);
 pub type window_t = window;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -3439,10 +3703,7 @@ pub const N_PROGRAMS_LIST: n_programs_op = 1;
 pub const N_PROGRAMS_CLAIMS: n_programs_op = 2;
 pub const N_PROGRAMS_FOR_TYPE: n_programs_op = 3;
 pub const N_PROGRAMS_CHOOSE: n_programs_op = 4;
-pub const N_PROGRAMS_REGISTER: n_programs_op = 5;
-pub const N_PROGRAMS_CLAIM: n_programs_op = 6;
-pub const N_PROGRAMS_REMOVE: n_programs_op = 7;
-pub const N_PROGRAMS_NAME: n_programs_op = 8;
+pub const N_PROGRAMS_NAME: n_programs_op = 5;
 pub type n_machine_op = crate::c_uint;
 pub const N_MACHINE_POWER_OFF: n_machine_op = 1;
 pub const N_MACHINE_REBOOT: n_machine_op = 2;
@@ -3513,15 +3774,13 @@ pub struct n_program {
     pub flags: u32,
     pub name: *const crate::c_char,
     pub path: *const crate::c_char,
-    pub argument: *const crate::c_char,
-    pub icon: *const crate::c_char,
 }
 impl Default for n_program {
     fn default() -> Self {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_program>() == 40 && ::core::mem::align_of::<n_program>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_program>() == 24 && ::core::mem::align_of::<n_program>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_program_claim {
@@ -3557,6 +3816,18 @@ impl Default for n_net_answer {
     }
 }
 const _: () = ::core::assert!(::core::mem::size_of::<n_net_answer>() == 40 && ::core::mem::align_of::<n_net_answer>() == 8);
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct n_setting_watch {
+    pub channel: n_handle,
+    pub changes: *const u64,
+}
+impl Default for n_setting_watch {
+    fn default() -> Self {
+        unsafe { ::core::mem::zeroed() }
+    }
+}
+const _: () = ::core::assert!(::core::mem::size_of::<n_setting_watch>() == 16 && ::core::mem::align_of::<n_setting_watch>() == 8);
 pub type time_t = i64;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -4002,8 +4273,18 @@ unsafe extern "C" {
     pub fn n_code_remove(code: n_handle, offset: usize, bytes: usize) -> n_result;
     pub fn n_code_place(code: *const crate::c_void, bytes: usize, at: *mut *mut crate::c_void) -> n_result;
     pub fn n_memory_address_end() -> u64;
-    pub fn n_image_map(document: n_handle, out: *mut n_image) -> n_result;
-    pub fn n_library_open(path: *const crate::c_char, exports: *mut *const crate::c_void) -> n_result;
+    pub fn n_image_load(document: n_handle, table: n_handle, provider: *const crate::c_char, major: u32, minor: u32, image: *mut *const n_image) -> n_result;
+    pub fn n_image_load_dependency(document: n_handle, table: n_handle, image: *mut *const n_image) -> n_result;
+    pub fn n_image_failure(out: *mut n_link_failure) -> n_result;
+    pub fn n_image_symbol(image: *const n_image, provider: *const crate::c_char, name: *const crate::c_char) -> *mut crate::c_void;
+    pub fn n_image_for_address(address: *const crate::c_void) -> *const n_image;
+    pub fn n_image_for_provider(name: *const crate::c_char, major: u32) -> *const n_image;
+    pub fn n_image_prepare(ranges: *const n_image_range, count: usize) -> n_result;
+    pub fn n_image_release(ranges: *const n_image_range, count: usize) -> n_result;
+    pub fn n_process_built(name: *const crate::c_char, major: u32) -> n_result;
+    pub fn n_tls_module_create(bytes: usize, align: usize, initial: *const crate::c_void, initial_bytes: usize) -> n_result;
+    pub fn __nos_tls_resolve();
+    pub fn n_tls_module_release(number: u32) -> n_result;
     pub fn n_shared_create(bytes: usize) -> n_handle;
     pub fn n_shared_reserve(bytes: usize) -> n_handle;
     pub fn n_shared_map(shared: n_handle, bytes: usize, access: crate::c_int, mapping: *mut *mut crate::c_void) -> n_result;
@@ -4069,6 +4350,7 @@ unsafe extern "C" {
     pub fn n_app_id(app: n_handle) -> n_result;
     pub fn n_app_ended(id: i64) -> bool;
     pub fn n_app_info(app: n_handle, out: *mut n_app_info) -> n_result;
+    pub fn n_app_stats(app: n_handle, out: *mut n_app_stats) -> n_result;
     pub fn n_app_children(ids: *mut i64, max: usize) -> n_result;
     pub fn n_thread_state(thread: crate::c_int) -> n_result;
     pub fn n_hal_claim(cap: n_handle, device: u32, driver: *const crate::c_char) -> n_handle;
@@ -4166,6 +4448,15 @@ unsafe extern "C" {
     pub fn n_clock_after(ns: u64) -> u64;
     pub fn n_clock_machine_offset(zone: *mut i32) -> i64;
     pub fn n_clock_watch() -> n_handle;
+    pub fn n_time_zone_user() -> *const n_time_zone;
+    pub fn n_time_zone_find(name: *const crate::c_char) -> *const n_time_zone;
+    pub fn n_time_zone_name_at(index: usize) -> *const crate::c_char;
+    pub fn n_time_zone_name(zone: *const n_time_zone) -> *const crate::c_char;
+    pub fn n_time_zone_offset(zone: *const n_time_zone, utc_seconds: i64, out: *mut n_time_zone_offset);
+    pub fn n_time_zone_instants(zone: *const n_time_zone, local_seconds: i64, out: *mut i64) -> usize;
+    pub fn n_time_zone_transition_after(zone: *const n_time_zone, utc_seconds: i64) -> i64;
+    pub fn n_time_zone_listed(index: usize) -> *const n_time_zone;
+    pub fn n_time_zone_countries(zone: *const n_time_zone) -> *const crate::c_char;
     pub fn n_app_cpu_ns() -> u64;
     pub fn n_app_memory() -> u64;
     pub fn n_sleep_until(deadline: u64);
@@ -4192,7 +4483,8 @@ unsafe extern "C" {
     pub fn n_interrupts_take() -> bool;
     pub fn n_interrupts_claim();
     pub fn n_interrupts_release();
-    pub static mut __libc_environment: *const *mut crate::c_char;
+    pub fn n_arguments(count: *mut crate::c_int) -> *mut *mut crate::c_char;
+    pub fn n_environment() -> *const *mut crate::c_char;
     pub fn n_process_list(out: *mut n_procinfo, max: crate::c_int) -> n_result;
     pub fn n_processes(out: *mut *mut n_procinfo) -> n_result;
     pub fn n_machine_info(si: *mut n_sysinfo) -> n_result;
@@ -4206,6 +4498,8 @@ unsafe extern "C" {
     pub fn thread_exit() -> !;
     pub fn thread_id() -> crate::c_int;
     pub fn n_thread_schedule(tid: crate::c_int, schedule: u32, value: u64) -> n_result;
+    pub fn n_thread_schedule_deadline(cap: n_handle, tid: crate::c_int, period_ns: u64, share: u32, min_reserve_ns: u64) -> n_result;
+    pub fn n_thread_stats(tid: crate::c_int, out: *mut n_thread_stats) -> n_result;
     pub fn thread_stack_bounds(low: *mut usize, high: *mut usize) -> n_result;
     pub fn wait_on_address(address: *mut u32, expected: u32, deadline: u64) -> n_result;
     pub fn wait_on_address64(address: *mut u64, expected: u64, deadline: u64) -> n_result;
@@ -4222,6 +4516,7 @@ unsafe extern "C" {
     pub fn n_power_windows(cap: n_handle, ask_to_close: bool, top_title: *mut crate::c_char, size: usize) -> n_result;
     pub fn n_power_say(cap: n_handle, state: *const n_power_state) -> n_result;
     pub fn n_power_windows_watch(cap: n_handle) -> n_handle;
+    pub fn n_power_windows_watch_take(watch: n_handle) -> n_result;
     pub fn n_hal_list(since: u64, out: *mut crate::c_void, bytes: usize) -> n_result;
     pub fn n_hal_watch() -> n_handle;
     pub fn n_hal_ledger_update(ledger: *mut n_hal_ledger) -> n_result;
@@ -4231,11 +4526,10 @@ unsafe extern "C" {
     pub fn n_device_open(device: u32, name: *const crate::c_char, cap: n_handle) -> n_handle;
     pub fn n_device_request(opened: n_handle, call: *mut n_device_call) -> n_result;
     pub fn n_device_map(opened: n_handle, region: u32) -> n_handle;
-    pub fn n_entry_call(n: crate::c_long, a: crate::c_long, b: crate::c_long, c: crate::c_long, d: crate::c_long, e: crate::c_long) -> crate::c_long;
-    pub fn n_entry_slot(slot: crate::c_uint) -> usize;
     pub fn run_wait(path: *const crate::c_char, argv: *const *mut crate::c_char, end: *mut n_app_end) -> n_result;
     pub fn find_program(name: *const crate::c_char, out: *mut crate::c_char, n: usize) -> bool;
-    pub fn program_folder(folder: *const crate::c_char) -> bool;
+    pub fn n_nos_open(path: *const crate::c_char, out: *mut n_nos_document) -> n_result;
+    pub fn n_nos_close(d: *mut n_nos_document);
     pub fn n_line_read(prompt: *const crate::c_char, buf: *mut crate::c_char, size: usize, flags: crate::c_int, complete: ::core::option::Option<n_line_complete>) -> crate::c_int;
     pub fn n_line_history(i: usize) -> *const crate::c_char;
     pub fn n_net_ip_parse(text: *const crate::c_char, ip: *mut n_net_ip) -> bool;
@@ -4302,6 +4596,8 @@ unsafe extern "C" {
     pub fn l2_receive(s: n_handle, buf: *mut crate::c_void, capacity: usize, info: *mut n_net_l2_frame, deadline: u64, cancel: n_handle) -> n_result;
     pub fn l2_join(s: n_handle, mac: *const u8, enter: bool) -> n_result;
     pub fn gui_available() -> bool;
+    pub fn n_compositor_running() -> bool;
+    pub fn n_compositor_wait_ready(deadline: u64) -> n_result;
     pub fn screen_size(w: *mut crate::c_int, h: *mut crate::c_int) -> n_result;
     pub fn win_open(w: crate::c_int, h: crate::c_int, title: *const crate::c_char, flags: crate::c_int, out: *mut *mut window_t) -> n_result;
     pub fn win_close(win: *mut window_t);
@@ -4309,9 +4605,11 @@ unsafe extern "C" {
     pub fn win_update_rect(win: *mut window_t, x: crate::c_int, y: crate::c_int, w: crate::c_int, h: crate::c_int) -> n_result;
     pub fn win_begin_frame(win: *mut window_t) -> n_result;
     pub fn n_win_info(window: n_handle, out: *mut n_win_info) -> n_result;
+    pub fn n_win_id(win: *mut window_t) -> u32;
     pub fn n_win_surface_set(window: n_handle, index: crate::c_uint, surface: *const n_win_surface) -> n_result;
     pub fn n_win_acquire(window: n_handle, deadline: u64) -> n_result;
     pub fn n_win_submit(window: n_handle, index: crate::c_uint, fence: n_handle, value: u64, flags: u32) -> n_result;
+    pub fn n_win_frame_rate(window: n_handle, frame_rate_mhz: u32) -> n_result;
     pub fn win_resize(win: *mut window_t, w: crate::c_int, h: crate::c_int) -> n_result;
     pub fn win_set_title(win: *mut window_t, title: *const crate::c_char) -> n_result;
     pub fn win_move(win: *mut window_t, x: crate::c_int, y: crate::c_int) -> n_result;
@@ -4319,6 +4617,7 @@ unsafe extern "C" {
     pub fn win_fullscreen(win: *mut window_t, enabled: bool) -> n_result;
     pub fn win_direct(win: *mut window_t, wanted: bool) -> n_result;
     pub fn win_frame(win: *mut window_t) -> n_result;
+    pub fn win_frame_rate(win: *mut window_t, frame_rate_mhz: u32) -> n_result;
     pub fn win_pointer(win: *mut window_t, pointer: *const n_win_pointer) -> n_result;
     pub fn win_pointer_shape(win: *mut window_t, shape: u32) -> n_result;
     pub fn win_pointer_lock(win: *mut window_t, locked: bool) -> n_result;
@@ -4354,9 +4653,6 @@ unsafe extern "C" {
     pub fn n_program_by_number(number: u64, language: u32, out: *mut *mut n_program) -> n_result;
     pub fn n_program_run(p: *const n_program, document: *const crate::c_char) -> n_result;
     pub fn n_program_open_document(path: *const crate::c_char) -> n_result;
-    pub fn n_program_register(name: *const crate::c_char, path: *const crate::c_char, argument: *const crate::c_char, icon: *const crate::c_char, flags: u32) -> n_result;
-    pub fn n_program_claim(id: u32, type_: *const crate::c_char) -> n_result;
-    pub fn n_program_remove(id: u32) -> n_result;
     pub fn n_program_choose(id: u32, type_: *const crate::c_char) -> n_result;
     pub fn n_machine_power(op: u32) -> n_result;
     pub fn n_machine_choose(op: u32) -> n_result;
@@ -4383,8 +4679,9 @@ unsafe extern "C" {
     pub fn n_setting_preview(id: n_setting_id, value: *const crate::c_void, length: usize, reason: *mut u32) -> n_result;
     pub fn n_setting_commit(id: n_setting_id, reason: *mut u32) -> n_result;
     pub fn n_setting_revert(id: n_setting_id, reason: *mut u32) -> n_result;
-    pub fn n_setting_watch(domain: u32, key: u32) -> n_handle;
+    pub fn n_setting_watch(domain: u32, key: u32, out: *mut n_setting_watch) -> n_result;
     pub fn n_setting_watch_take(watch: n_handle, out: *mut n_settings_changed) -> n_result;
+    pub fn n_setting_watch_close(watch: *mut n_setting_watch);
     pub fn n_setting_list(out: *mut *mut n_setting_decl) -> n_result;
     pub fn n_setting_declare(declarations: *const n_setting_decl, count: usize, reason: *mut u32) -> n_result;
     pub fn n_setting_owner_open(declarations: *const n_setting_decl, count: usize) -> n_handle;
@@ -4872,8 +5169,18 @@ pub mod signatures {
     pub type n_code_remove = unsafe extern "C" fn(n_handle, usize, usize) -> n_result;
     pub type n_code_place = unsafe extern "C" fn(*const crate::c_void, usize, *mut *mut crate::c_void) -> n_result;
     pub type n_memory_address_end = unsafe extern "C" fn() -> u64;
-    pub type n_image_map = unsafe extern "C" fn(n_handle, *mut n_image) -> n_result;
-    pub type n_library_open = unsafe extern "C" fn(*const crate::c_char, *mut *const crate::c_void) -> n_result;
+    pub type n_image_load = unsafe extern "C" fn(n_handle, n_handle, *const crate::c_char, u32, u32, *mut *const n_image) -> n_result;
+    pub type n_image_load_dependency = unsafe extern "C" fn(n_handle, n_handle, *mut *const n_image) -> n_result;
+    pub type n_image_failure = unsafe extern "C" fn(*mut n_link_failure) -> n_result;
+    pub type n_image_symbol = unsafe extern "C" fn(*const n_image, *const crate::c_char, *const crate::c_char) -> *mut crate::c_void;
+    pub type n_image_for_address = unsafe extern "C" fn(*const crate::c_void) -> *const n_image;
+    pub type n_image_for_provider = unsafe extern "C" fn(*const crate::c_char, u32) -> *const n_image;
+    pub type n_image_prepare = unsafe extern "C" fn(*const n_image_range, usize) -> n_result;
+    pub type n_image_release = unsafe extern "C" fn(*const n_image_range, usize) -> n_result;
+    pub type n_process_built = unsafe extern "C" fn(*const crate::c_char, u32) -> n_result;
+    pub type n_tls_module_create = unsafe extern "C" fn(usize, usize, *const crate::c_void, usize) -> n_result;
+    pub type __nos_tls_resolve = unsafe extern "C" fn();
+    pub type n_tls_module_release = unsafe extern "C" fn(u32) -> n_result;
     pub type n_shared_create = unsafe extern "C" fn(usize) -> n_handle;
     pub type n_shared_reserve = unsafe extern "C" fn(usize) -> n_handle;
     pub type n_shared_map = unsafe extern "C" fn(n_handle, usize, crate::c_int, *mut *mut crate::c_void) -> n_result;
@@ -4939,6 +5246,7 @@ pub mod signatures {
     pub type n_app_id = unsafe extern "C" fn(n_handle) -> n_result;
     pub type n_app_ended = unsafe extern "C" fn(i64) -> bool;
     pub type n_app_info = unsafe extern "C" fn(n_handle, *mut super::n_app_info) -> n_result;
+    pub type n_app_stats = unsafe extern "C" fn(n_handle, *mut super::n_app_stats) -> n_result;
     pub type n_app_children = unsafe extern "C" fn(*mut i64, usize) -> n_result;
     pub type n_thread_state = unsafe extern "C" fn(crate::c_int) -> n_result;
     pub type n_hal_claim = unsafe extern "C" fn(n_handle, u32, *const crate::c_char) -> n_handle;
@@ -5036,6 +5344,15 @@ pub mod signatures {
     pub type n_clock_after = unsafe extern "C" fn(u64) -> u64;
     pub type n_clock_machine_offset = unsafe extern "C" fn(*mut i32) -> i64;
     pub type n_clock_watch = unsafe extern "C" fn() -> n_handle;
+    pub type n_time_zone_user = unsafe extern "C" fn() -> *const n_time_zone;
+    pub type n_time_zone_find = unsafe extern "C" fn(*const crate::c_char) -> *const n_time_zone;
+    pub type n_time_zone_name_at = unsafe extern "C" fn(usize) -> *const crate::c_char;
+    pub type n_time_zone_name = unsafe extern "C" fn(*const n_time_zone) -> *const crate::c_char;
+    pub type n_time_zone_offset = unsafe extern "C" fn(*const n_time_zone, i64, *mut super::n_time_zone_offset);
+    pub type n_time_zone_instants = unsafe extern "C" fn(*const n_time_zone, i64, *mut i64) -> usize;
+    pub type n_time_zone_transition_after = unsafe extern "C" fn(*const n_time_zone, i64) -> i64;
+    pub type n_time_zone_listed = unsafe extern "C" fn(usize) -> *const n_time_zone;
+    pub type n_time_zone_countries = unsafe extern "C" fn(*const n_time_zone) -> *const crate::c_char;
     pub type n_app_cpu_ns = unsafe extern "C" fn() -> u64;
     pub type n_app_memory = unsafe extern "C" fn() -> u64;
     pub type n_sleep_until = unsafe extern "C" fn(u64);
@@ -5062,6 +5379,8 @@ pub mod signatures {
     pub type n_interrupts_take = unsafe extern "C" fn() -> bool;
     pub type n_interrupts_claim = unsafe extern "C" fn();
     pub type n_interrupts_release = unsafe extern "C" fn();
+    pub type n_arguments = unsafe extern "C" fn(*mut crate::c_int) -> *mut *mut crate::c_char;
+    pub type n_environment = unsafe extern "C" fn() -> *const *mut crate::c_char;
     pub type n_process_list = unsafe extern "C" fn(*mut n_procinfo, crate::c_int) -> n_result;
     pub type n_processes = unsafe extern "C" fn(*mut *mut n_procinfo) -> n_result;
     pub type n_machine_info = unsafe extern "C" fn(*mut n_sysinfo) -> n_result;
@@ -5075,6 +5394,8 @@ pub mod signatures {
     pub type thread_exit = unsafe extern "C" fn() -> !;
     pub type thread_id = unsafe extern "C" fn() -> crate::c_int;
     pub type n_thread_schedule = unsafe extern "C" fn(crate::c_int, u32, u64) -> n_result;
+    pub type n_thread_schedule_deadline = unsafe extern "C" fn(n_handle, crate::c_int, u64, u32, u64) -> n_result;
+    pub type n_thread_stats = unsafe extern "C" fn(crate::c_int, *mut super::n_thread_stats) -> n_result;
     pub type thread_stack_bounds = unsafe extern "C" fn(*mut usize, *mut usize) -> n_result;
     pub type wait_on_address = unsafe extern "C" fn(*mut u32, u32, u64) -> n_result;
     pub type wait_on_address64 = unsafe extern "C" fn(*mut u64, u64, u64) -> n_result;
@@ -5091,6 +5412,7 @@ pub mod signatures {
     pub type n_power_windows = unsafe extern "C" fn(n_handle, bool, *mut crate::c_char, usize) -> n_result;
     pub type n_power_say = unsafe extern "C" fn(n_handle, *const n_power_state) -> n_result;
     pub type n_power_windows_watch = unsafe extern "C" fn(n_handle) -> n_handle;
+    pub type n_power_windows_watch_take = unsafe extern "C" fn(n_handle) -> n_result;
     pub type n_hal_list = unsafe extern "C" fn(u64, *mut crate::c_void, usize) -> n_result;
     pub type n_hal_watch = unsafe extern "C" fn() -> n_handle;
     pub type n_hal_ledger_update = unsafe extern "C" fn(*mut n_hal_ledger) -> n_result;
@@ -5100,11 +5422,10 @@ pub mod signatures {
     pub type n_device_open = unsafe extern "C" fn(u32, *const crate::c_char, n_handle) -> n_handle;
     pub type n_device_request = unsafe extern "C" fn(n_handle, *mut n_device_call) -> n_result;
     pub type n_device_map = unsafe extern "C" fn(n_handle, u32) -> n_handle;
-    pub type n_entry_call = unsafe extern "C" fn(crate::c_long, crate::c_long, crate::c_long, crate::c_long, crate::c_long, crate::c_long) -> crate::c_long;
-    pub type n_entry_slot = unsafe extern "C" fn(crate::c_uint) -> usize;
     pub type run_wait = unsafe extern "C" fn(*const crate::c_char, *const *mut crate::c_char, *mut n_app_end) -> n_result;
     pub type find_program = unsafe extern "C" fn(*const crate::c_char, *mut crate::c_char, usize) -> bool;
-    pub type program_folder = unsafe extern "C" fn(*const crate::c_char) -> bool;
+    pub type n_nos_open = unsafe extern "C" fn(*const crate::c_char, *mut n_nos_document) -> n_result;
+    pub type n_nos_close = unsafe extern "C" fn(*mut n_nos_document);
     pub type n_line_read = unsafe extern "C" fn(*const crate::c_char, *mut crate::c_char, usize, crate::c_int, ::core::option::Option<n_line_complete>) -> crate::c_int;
     pub type n_line_history = unsafe extern "C" fn(usize) -> *const crate::c_char;
     pub type n_net_ip_parse = unsafe extern "C" fn(*const crate::c_char, *mut n_net_ip) -> bool;
@@ -5171,6 +5492,8 @@ pub mod signatures {
     pub type l2_receive = unsafe extern "C" fn(n_handle, *mut crate::c_void, usize, *mut n_net_l2_frame, u64, n_handle) -> n_result;
     pub type l2_join = unsafe extern "C" fn(n_handle, *const u8, bool) -> n_result;
     pub type gui_available = unsafe extern "C" fn() -> bool;
+    pub type n_compositor_running = unsafe extern "C" fn() -> bool;
+    pub type n_compositor_wait_ready = unsafe extern "C" fn(u64) -> n_result;
     pub type screen_size = unsafe extern "C" fn(*mut crate::c_int, *mut crate::c_int) -> n_result;
     pub type win_open = unsafe extern "C" fn(crate::c_int, crate::c_int, *const crate::c_char, crate::c_int, *mut *mut window_t) -> n_result;
     pub type win_close = unsafe extern "C" fn(*mut window_t);
@@ -5178,9 +5501,11 @@ pub mod signatures {
     pub type win_update_rect = unsafe extern "C" fn(*mut window_t, crate::c_int, crate::c_int, crate::c_int, crate::c_int) -> n_result;
     pub type win_begin_frame = unsafe extern "C" fn(*mut window_t) -> n_result;
     pub type n_win_info = unsafe extern "C" fn(n_handle, *mut super::n_win_info) -> n_result;
+    pub type n_win_id = unsafe extern "C" fn(*mut window_t) -> u32;
     pub type n_win_surface_set = unsafe extern "C" fn(n_handle, crate::c_uint, *const n_win_surface) -> n_result;
     pub type n_win_acquire = unsafe extern "C" fn(n_handle, u64) -> n_result;
     pub type n_win_submit = unsafe extern "C" fn(n_handle, crate::c_uint, n_handle, u64, u32) -> n_result;
+    pub type n_win_frame_rate = unsafe extern "C" fn(n_handle, u32) -> n_result;
     pub type win_resize = unsafe extern "C" fn(*mut window_t, crate::c_int, crate::c_int) -> n_result;
     pub type win_set_title = unsafe extern "C" fn(*mut window_t, *const crate::c_char) -> n_result;
     pub type win_move = unsafe extern "C" fn(*mut window_t, crate::c_int, crate::c_int) -> n_result;
@@ -5188,6 +5513,7 @@ pub mod signatures {
     pub type win_fullscreen = unsafe extern "C" fn(*mut window_t, bool) -> n_result;
     pub type win_direct = unsafe extern "C" fn(*mut window_t, bool) -> n_result;
     pub type win_frame = unsafe extern "C" fn(*mut window_t) -> n_result;
+    pub type win_frame_rate = unsafe extern "C" fn(*mut window_t, u32) -> n_result;
     pub type win_pointer = unsafe extern "C" fn(*mut window_t, *const n_win_pointer) -> n_result;
     pub type win_pointer_shape = unsafe extern "C" fn(*mut window_t, u32) -> n_result;
     pub type win_pointer_lock = unsafe extern "C" fn(*mut window_t, bool) -> n_result;
@@ -5219,13 +5545,10 @@ pub mod signatures {
     pub type n_document_ask_folder = unsafe extern "C" fn(*const crate::c_char, *mut crate::c_char, usize) -> n_result;
     pub type n_document_ask_open_many = unsafe extern "C" fn(*const crate::c_char, *mut *mut crate::c_char) -> n_result;
     pub type n_programs_list = unsafe extern "C" fn(*mut *mut n_program) -> n_result;
-    pub type n_programs_claims = unsafe extern "C" fn(*mut *mut super::n_program_claim) -> n_result;
+    pub type n_programs_claims = unsafe extern "C" fn(*mut *mut n_program_claim) -> n_result;
     pub type n_program_by_number = unsafe extern "C" fn(u64, u32, *mut *mut n_program) -> n_result;
     pub type n_program_run = unsafe extern "C" fn(*const n_program, *const crate::c_char) -> n_result;
     pub type n_program_open_document = unsafe extern "C" fn(*const crate::c_char) -> n_result;
-    pub type n_program_register = unsafe extern "C" fn(*const crate::c_char, *const crate::c_char, *const crate::c_char, *const crate::c_char, u32) -> n_result;
-    pub type n_program_claim = unsafe extern "C" fn(u32, *const crate::c_char) -> n_result;
-    pub type n_program_remove = unsafe extern "C" fn(u32) -> n_result;
     pub type n_program_choose = unsafe extern "C" fn(u32, *const crate::c_char) -> n_result;
     pub type n_machine_power = unsafe extern "C" fn(u32) -> n_result;
     pub type n_machine_choose = unsafe extern "C" fn(u32) -> n_result;
@@ -5252,8 +5575,9 @@ pub mod signatures {
     pub type n_setting_preview = unsafe extern "C" fn(n_setting_id, *const crate::c_void, usize, *mut u32) -> n_result;
     pub type n_setting_commit = unsafe extern "C" fn(n_setting_id, *mut u32) -> n_result;
     pub type n_setting_revert = unsafe extern "C" fn(n_setting_id, *mut u32) -> n_result;
-    pub type n_setting_watch = unsafe extern "C" fn(u32, u32) -> n_handle;
+    pub type n_setting_watch = unsafe extern "C" fn(u32, u32, *mut super::n_setting_watch) -> n_result;
     pub type n_setting_watch_take = unsafe extern "C" fn(n_handle, *mut n_settings_changed) -> n_result;
+    pub type n_setting_watch_close = unsafe extern "C" fn(*mut super::n_setting_watch);
     pub type n_setting_list = unsafe extern "C" fn(*mut *mut n_setting_decl) -> n_result;
     pub type n_setting_declare = unsafe extern "C" fn(*const n_setting_decl, usize, *mut u32) -> n_result;
     pub type n_setting_owner_open = unsafe extern "C" fn(*const n_setting_decl, usize) -> n_handle;
