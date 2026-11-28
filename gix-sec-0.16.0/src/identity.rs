@@ -36,7 +36,7 @@ mod impl_ {
 
     pub fn is_path_owned_by_current_user(path: &Path) -> std::io::Result<bool> {
         let owner = std::fs::metadata(path)?.owner();
-        let mut me = std::mem::MaybeUninit::<libc::n_identity>::uninit();
+        let mut me = std::mem::MaybeUninit::<libc::kabi_identity>::uninit();
         // SAFETY: n_identity_self は成功すれば身元を全部書く。
         #[expect(unsafe_code)]
         let r = unsafe { libc::n_identity_self(me.as_mut_ptr()) };

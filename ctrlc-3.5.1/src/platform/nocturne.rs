@@ -1,5 +1,5 @@
 //! Nocturne: a terminal sends Ctrl+C to the program it runs as a message on the program's interrupts
-//! channel (`n_interrupts`, the `interrupts` of its `struct n_start`). Nocturne has no signals.
+//! channel (`n_interrupts`, the `interrupts` of its `struct kabi_start`). Nocturne has no signals.
 
 use std::io;
 
@@ -37,7 +37,7 @@ pub unsafe fn block_ctrl_c() -> Result<(), Error> {
             channel,
             message.as_mut_ptr().cast(),
             message.len(),
-            libc::N_CHANNEL_WAIT as i32,
+            libc::KABI_CHANNEL_WAIT as i32,
             std::ptr::null_mut(),
         )
     };

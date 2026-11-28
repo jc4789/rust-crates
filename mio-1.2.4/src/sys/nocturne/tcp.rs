@@ -7,16 +7,16 @@ use std::os::nocturne::io::{FromRawHandle, OwnedHandle};
 
 use super::cvt;
 
-/// std の住所からカーネルの端（`struct n_net_endpoint`）へ。IPv6 の `scope_id` は zone（adapter の id）。
-fn endpoint(addr: SocketAddr) -> libc::n_net_endpoint {
-    let mut out = libc::n_net_endpoint::default();
+/// std の住所からカーネルの端（`struct kabi_net_endpoint`）へ。IPv6 の `scope_id` は zone（adapter の id）。
+fn endpoint(addr: SocketAddr) -> libc::kabi_net_endpoint {
+    let mut out = libc::kabi_net_endpoint::default();
     match addr {
         SocketAddr::V4(a) => {
-            out.ip.family = libc::N_NET_IPV4 as u8;
+            out.ip.family = libc::KABI_NET_IPV4 as u8;
             out.ip.bytes[..4].copy_from_slice(&a.ip().octets());
         }
         SocketAddr::V6(a) => {
-            out.ip.family = libc::N_NET_IPV6 as u8;
+            out.ip.family = libc::KABI_NET_IPV6 as u8;
             out.ip.bytes = a.ip().octets();
             out.ip.zone = a.scope_id();
         }
@@ -26,7 +26,7 @@ fn endpoint(addr: SocketAddr) -> libc::n_net_endpoint {
 }
 
 /// 待たない能動の open（`tcp_connect_start`）：<SYN> を出したところで返り、握手が終わる（成っても成らなくても）と
-/// 送れる（`N_EVENT_SENDABLE`）。その結果は `take_error`（`tcp_result`）が言う。宛先の近隣を尋ねる間もカーネルが
+/// 送れる（`KABI_EVENT_SENDABLE`）。その結果は `take_error`（`tcp_result`）が言う。宛先の近隣を尋ねる間もカーネルが
 /// <SYN> を持ち、呼出しは待たない。
 pub(crate) fn connect(addr: SocketAddr) -> io::Result<net::TcpStream> {
     let remote = endpoint(addr);

@@ -8,10 +8,10 @@ use crate::{event, Interest, Registry, Token};
 /// どの種類のハンドル（channel、アプリ、見張り、文書など。docs/nocturne-native-abi.md §1）でも `Poll` に
 /// 載せる持ち主。
 ///
-/// 読める（`Interest::READABLE`）は、取り出すものがある（`N_EVENT_RECEIVABLE`：メッセージ、データ、接続、
-/// 見張りの変化）、アプリが終わった（`N_EVENT_APP_ENDED`）、`N_COMMIT_START` の保存の結果が出た
-/// （`N_EVENT_SAVED`）、相手が去った（`N_EVENT_CLOSED`）。書ける（`Interest::WRITABLE`）は、送っても待たない
-/// （`N_EVENT_SENDABLE`）か、相手が去った。
+/// 読める（`Interest::READABLE`）は、取り出すものがある（`KABI_EVENT_RECEIVABLE`：メッセージ、データ、接続、
+/// 見張りの変化）、アプリが終わった（`KABI_EVENT_APP_ENDED`）、`KABI_COMMIT_START` の保存の結果が出た
+/// （`KABI_EVENT_SAVED`）、相手が去った（`KABI_EVENT_CLOSED`）。書ける（`Interest::WRITABLE`）は、送っても待たない
+/// （`KABI_EVENT_SENDABLE`）か、相手が去った。
 ///
 /// 知らせた準備は、その向きの I/O が `WouldBlock` を返すまで二度と知らせない。だからハンドルへの I/O は
 /// `try_io` の中で行い、取るものが無くなったら `WouldBlock` を返す。

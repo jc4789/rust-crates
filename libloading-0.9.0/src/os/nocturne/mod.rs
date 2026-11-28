@@ -24,7 +24,7 @@ use core::{fmt, marker, ptr};
 
 /// 読み込んだライブラリー（プラットフォームの側。[`crate::Library`] の中身）。
 pub struct Library {
-    image: *const libc::n_image,
+    image: *const libc::kabi_image,
     /// 引くプロバイダー。`None` ならイメージの中を名前だけで引く。
     provider: Option<CString>,
 }
@@ -127,14 +127,14 @@ unsafe fn load(
     minor: u32,
 ) -> Result<Library, crate::Error> {
     let shown = unsafe { CStr::from_ptr(path) }.to_string_lossy();
-    let document = unsafe { libc::n_document_open(path, libc::N_DOCUMENT_READ as core::ffi::c_int) };
+    let document = unsafe { libc::n_document_open(path, libc::KABI_DOCUMENT_READ as core::ffi::c_int) };
     if document < 0 {
         let why = result_text(document as libc::n_result);
         return Err(crate::Error::ImageLoad {
             source: crate::error::NocturneError(text(format!("{}：{}", shown, why))),
         });
     }
-    let mut image: *const libc::n_image = ptr::null();
+    let mut image: *const libc::kabi_image = ptr::null();
     let r = unsafe {
         match provider {
             Some(p) => libc::n_image_load(document, -1, p.as_ptr(), major, minor, &mut image),
@@ -143,7 +143,7 @@ unsafe fn load(
     };
     unsafe { libc::n_handle_close(document) };
     if r < 0 {
-        let message = if r == -(libc::N_ERR_WRONG_GENERATION as libc::n_result) {
+        let message = if r == -(libc::KABI_ERR_WRONG_GENERATION as libc::n_result) {
             let p = provider.map(CStr::to_string_lossy).unwrap_or_default();
             format!("{}：契約 {} {}.{} を提供しない", shown, p, major, minor)
         } else {
@@ -161,7 +161,7 @@ fn result_text(r: libc::n_result) -> String {
 /// 呼んだスレッドの最後の読み込みが失敗した理由の文：結び付けの失敗なら中核のライブラリーの文
 /// （`n_locale_link_failure`）、ほかは結果の文。
 fn link_failure(r: libc::n_result) -> String {
-    let mut f = libc::n_link_failure::default();
+    let mut f = libc::kabi_link_failure::default();
     if unsafe { libc::n_image_failure(&mut f) } < 0 {
         return result_text(r);
     }

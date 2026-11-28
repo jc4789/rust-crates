@@ -65,7 +65,7 @@ pub mod interpolate {
         // Nocturne：利用者の台帳（サービス accounts）から名で引き、その利用者のフォルダーを返す。
         #[cfg(target_os = "nocturne")]
         {
-            let mut accounts: *mut libc::n_account = std::ptr::null_mut();
+            let mut accounts: *mut libc::kabi_account = std::ptr::null_mut();
             // SAFETY: 成功なら accounts は返した数の記録の新しい配列で、free で返す。
             #[expect(unsafe_code)]
             let count = unsafe { libc::n_accounts_list(&mut accounts) };

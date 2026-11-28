@@ -14,9 +14,9 @@ use crate::{Interest, Registry, Token};
 
 /// 読む向き：取り出すものがある（メッセージ、データ、接続、アプリの終わり、保存の結果）か、相手が去った。
 const READ_BITS: u32 =
-    libc::N_EVENT_RECEIVABLE | libc::N_EVENT_APP_ENDED | libc::N_EVENT_SAVED | libc::N_EVENT_CLOSED;
+    libc::KABI_EVENT_RECEIVABLE | libc::KABI_EVENT_APP_ENDED | libc::KABI_EVENT_SAVED | libc::KABI_EVENT_CLOSED;
 /// 書く向き：送れるか、相手が去った（送りは誤りをすぐ返す）。
-const WRITE_BITS: u32 = libc::N_EVENT_SENDABLE | libc::N_EVENT_CLOSED;
+const WRITE_BITS: u32 = libc::KABI_EVENT_SENDABLE | libc::KABI_EVENT_CLOSED;
 
 fn kernel_bits(interests: Interest) -> u32 {
     let mut bits = 0;
@@ -56,7 +56,7 @@ impl Inner {
             unsafe { libc::n_events_watch(q, registration.handle, bits, registration.key) }
         };
         // 番号が閉じた：カーネルの見張りはもう無い（§6）。
-        if r == -(libc::N_ERR_NO_HANDLE as libc::n_result) {
+        if r == -(libc::KABI_ERR_NO_HANDLE as libc::n_result) {
             state.armed = 0;
             return Ok(());
         }
@@ -108,7 +108,7 @@ impl Inner {
     }
 
     /// 待ちが返した登録の事象：知らせた向きを外してから、呼ぶ側へ渡す。
-    pub(super) fn tell(&self, e: &libc::n_event, events: &mut Events) -> io::Result<()> {
+    pub(super) fn tell(&self, e: &libc::kabi_event, events: &mut Events) -> io::Result<()> {
         // 外された登録の、同じ待ちで返った事象は捨てる。
         let Some(registration) = lock(&self.registrations).get(&e.token).cloned() else {
             return Ok(());

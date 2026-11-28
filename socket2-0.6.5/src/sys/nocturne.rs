@@ -1,9 +1,9 @@
 //! Nocturne のカーネルの網（`common/net_abi.h` の `SYS_NET_*`）の部品。
 //!
-//! カーネルの socket はハンドル（`N_KIND_TCP`、`N_KIND_UDP`）で、開く呼出しが一つずつある：能動の open
+//! カーネルの socket はハンドル（`KABI_KIND_TCP`、`KABI_KIND_UDP`）で、開く呼出しが一つずつある：能動の open
 //! （`tcp_connect_start`）、受動の open（`tcp_listen`）、受けた接続（`tcp_accept`）、UDP（`udp_open`）。
-//! 住所は IPv4 と IPv6 を同じ型で持つ（`struct n_net_endpoint`）。`Type`・`Protocol` の値はカーネルに渡らず、この
-//! crate の中の区別に使う。`Domain` の値は住所の family（`N_NET_IPV4`、`N_NET_IPV6`）と同じ数。
+//! 住所は IPv4 と IPv6 を同じ型で持つ（`struct kabi_net_endpoint`）。`Type`・`Protocol` の値はカーネルに渡らず、この
+//! crate の中の区別に使う。`Domain` の値は住所の family（`KABI_NET_IPV4`、`KABI_NET_IPV6`）と同じ数。
 
 use std::io;
 use std::mem::MaybeUninit;
@@ -18,9 +18,9 @@ pub(crate) use self::tag::*;
 mod tag {
     use super::c_int;
 
-    /// 住所の family（`enum n_net_family`）。
-    pub(crate) const DOMAIN_IPV4: c_int = libc::N_NET_IPV4 as c_int;
-    pub(crate) const DOMAIN_IPV6: c_int = libc::N_NET_IPV6 as c_int;
+    /// 住所の family（`enum kabi_net_family`）。
+    pub(crate) const DOMAIN_IPV4: c_int = libc::KABI_NET_IPV4 as c_int;
+    pub(crate) const DOMAIN_IPV6: c_int = libc::KABI_NET_IPV6 as c_int;
     pub(crate) const TYPE_STREAM: c_int = 1;
     pub(crate) const TYPE_DGRAM: c_int = 2;
     /// IANA の Protocol Numbers の表の番号。
@@ -64,7 +64,7 @@ pub(crate) fn cvt(r: libc::n_result) -> io::Result<u64> {
     }
 }
 
-/// 負の `N_ERR_*` の誤り。
+/// 負の `KABI_ERR_*` の誤り。
 pub(crate) fn error(code: u32) -> io::Error {
     io::Error::from_raw_os_error(code as i32)
 }
@@ -81,15 +81,15 @@ pub(crate) fn unsupported<T>(why: &'static str) -> io::Result<T> {
 }
 
 /// std の住所からカーネルの端へ。IPv6 の `scope_id` は zone（adapter の id）。`flowinfo` は端に欄が無く、渡らない。
-pub(crate) fn endpoint(addr: SocketAddr) -> libc::n_net_endpoint {
-    let mut out = libc::n_net_endpoint::default();
+pub(crate) fn endpoint(addr: SocketAddr) -> libc::kabi_net_endpoint {
+    let mut out = libc::kabi_net_endpoint::default();
     match addr {
         SocketAddr::V4(a) => {
-            out.ip.family = libc::N_NET_IPV4 as u8;
+            out.ip.family = libc::KABI_NET_IPV4 as u8;
             out.ip.bytes[..4].copy_from_slice(&a.ip().octets());
         }
         SocketAddr::V6(a) => {
-            out.ip.family = libc::N_NET_IPV6 as u8;
+            out.ip.family = libc::KABI_NET_IPV6 as u8;
             out.ip.bytes = a.ip().octets();
             out.ip.zone = a.scope_id();
         }
@@ -98,17 +98,17 @@ pub(crate) fn endpoint(addr: SocketAddr) -> libc::n_net_endpoint {
     out
 }
 
-/// 両方の family の全部の住所の `port`（`N_NET_ANY`）。
-pub(crate) fn endpoint_any(port: u16) -> libc::n_net_endpoint {
-    let mut out = libc::n_net_endpoint::default();
-    out.ip.family = libc::N_NET_ANY as u8;
+/// 両方の family の全部の住所の `port`（`KABI_NET_ANY`）。
+pub(crate) fn endpoint_any(port: u16) -> libc::kabi_net_endpoint {
+    let mut out = libc::kabi_net_endpoint::default();
+    out.ip.family = libc::KABI_NET_ANY as u8;
     out.port = port;
     out
 }
 
-/// カーネルの端から std の住所へ。住所の無い端（`N_NET_ANY`：両方の family の全部の住所）は `[::]`。
-pub(crate) fn from_native(e: &libc::n_net_endpoint) -> SocketAddr {
-    if e.ip.family as libc::n_net_family == libc::N_NET_IPV4 {
+/// カーネルの端から std の住所へ。住所の無い端（`KABI_NET_ANY`：両方の family の全部の住所）は `[::]`。
+pub(crate) fn from_native(e: &libc::kabi_net_endpoint) -> SocketAddr {
+    if e.ip.family as libc::kabi_net_family == libc::KABI_NET_IPV4 {
         let [a, b, c, d, ..] = e.ip.bytes;
         SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(a, b, c, d), e.port))
     } else {
@@ -116,24 +116,24 @@ pub(crate) fn from_native(e: &libc::n_net_endpoint) -> SocketAddr {
     }
 }
 
-/// 待つ呼出しの期限：待たないなら過ぎた期限（0）、時間の限りが無ければ `N_CLOCK_NEVER`。
+/// 待つ呼出しの期限：待たないなら過ぎた期限（0）、時間の限りが無ければ `KABI_CLOCK_NEVER`。
 pub(crate) fn deadline(nonblocking: bool, timeout: Option<Duration>) -> u64 {
     if nonblocking {
         return 0;
     }
     match timeout {
-        None => libc::N_CLOCK_NEVER,
+        None => libc::KABI_CLOCK_NEVER,
         Some(t) => match u64::try_from(t.as_nanos()) {
             Ok(ns) => unsafe { libc::n_clock_after(ns) },
-            Err(_) => libc::N_CLOCK_NEVER,
+            Err(_) => libc::KABI_CLOCK_NEVER,
         },
     }
 }
 
-/// ハンドル `h` の `events` を期限まで待つ。期限が来れば `TimedOut`（`N_ERR_TIMEOUT`）。
+/// ハンドル `h` の `events` を期限まで待つ。期限が来れば `TimedOut`（`KABI_ERR_TIMEOUT`）。
 pub(crate) fn wait(h: RawHandle, events: u32, deadline: u64) -> io::Result<()> {
     match unsafe { libc::n_net_wait(h, events, deadline, NO_CANCEL) } {
-        0 => Err(error(libc::N_ERR_TIMEOUT)),
+        0 => Err(error(libc::KABI_ERR_TIMEOUT)),
         r => cvt(r).map(drop),
     }
 }

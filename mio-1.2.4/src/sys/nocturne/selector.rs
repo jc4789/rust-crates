@@ -73,7 +73,7 @@ impl Selector {
             libc::n_events_watch(
                 queue.as_raw_handle(),
                 wake_receive.as_raw_handle(),
-                libc::N_EVENT_RECEIVABLE,
+                libc::KABI_EVENT_RECEIVABLE,
                 WAKER,
             )
         })?;
@@ -109,10 +109,10 @@ impl Selector {
     pub(crate) fn select(&self, events: &mut Events, timeout: Option<Duration>) -> io::Result<()> {
         events.clear();
         let deadline = match timeout.and_then(|t| u64::try_from(t.as_nanos()).ok()) {
-            None => libc::N_CLOCK_NEVER,
+            None => libc::KABI_CLOCK_NEVER,
             Some(ns) => unsafe { libc::n_clock_after(ns) },
         };
-        let mut got = [libc::n_event::default(); BATCH];
+        let mut got = [libc::kabi_event::default(); BATCH];
         let max = events.capacity().clamp(1, BATCH);
         let n = cvt(unsafe {
             libc::n_events_wait(self.inner.queue.as_raw_handle(), got.as_mut_ptr(), max, deadline)
@@ -121,7 +121,7 @@ impl Selector {
             if e.token == WAKER {
                 self.inner.take_wakes()?;
                 if let Some(token) = *lock(&self.inner.waker_token) {
-                    events.push(Event { token, bits: libc::N_EVENT_RECEIVABLE });
+                    events.push(Event { token, bits: libc::KABI_EVENT_RECEIVABLE });
                 }
                 continue;
             }
@@ -142,11 +142,11 @@ impl Inner {
                     self.wake_receive.as_raw_handle(),
                     std::ptr::null_mut(),
                     0,
-                    libc::N_CHANNEL_DISCARD as i32,
+                    libc::KABI_CHANNEL_DISCARD as i32,
                     std::ptr::null_mut(),
                 )
             };
-            if r == -(libc::N_ERR_NOT_READY as libc::n_result) {
+            if r == -(libc::KABI_ERR_NOT_READY as libc::n_result) {
                 return Ok(());
             }
             cvt(r)?;
@@ -192,7 +192,7 @@ impl Drop for Waker {
     }
 }
 
-/// 一つの報告：登録の `Token` と、カーネルが報告した bit（`N_EVENT_*`）。
+/// 一つの報告：登録の `Token` と、カーネルが報告した bit（`KABI_EVENT_*`）。
 #[derive(Clone, Copy)]
 pub(crate) struct Event {
     pub(super) token: Token,
@@ -212,11 +212,11 @@ pub(crate) mod event {
     }
 
     pub(crate) fn is_readable(event: &Event) -> bool {
-        event.bits & (libc::N_EVENT_RECEIVABLE | libc::N_EVENT_APP_ENDED | libc::N_EVENT_SAVED) != 0
+        event.bits & (libc::KABI_EVENT_RECEIVABLE | libc::KABI_EVENT_APP_ENDED | libc::KABI_EVENT_SAVED) != 0
     }
 
     pub(crate) fn is_writable(event: &Event) -> bool {
-        event.bits & libc::N_EVENT_SENDABLE != 0
+        event.bits & libc::KABI_EVENT_SENDABLE != 0
     }
 
     /// カーネルは誤りを事象で言わない：誤りは呼出しの結果（`tcp_result` など）で返る。
@@ -224,13 +224,13 @@ pub(crate) mod event {
         false
     }
 
-    /// `N_EVENT_CLOSED`：相手が去った（channel の相手の端、終わった TCP の接続）。両方の向きが終わる。
+    /// `KABI_EVENT_CLOSED`：相手が去った（channel の相手の端、終わった TCP の接続）。両方の向きが終わる。
     pub(crate) fn is_read_closed(event: &Event) -> bool {
-        event.bits & libc::N_EVENT_CLOSED != 0
+        event.bits & libc::KABI_EVENT_CLOSED != 0
     }
 
     pub(crate) fn is_write_closed(event: &Event) -> bool {
-        event.bits & libc::N_EVENT_CLOSED != 0
+        event.bits & libc::KABI_EVENT_CLOSED != 0
     }
 
     pub(crate) fn is_priority(_: &Event) -> bool {
@@ -252,11 +252,11 @@ pub(crate) mod event {
         debug_detail!(
             EventsDetails(u32),
             check_flag,
-            libc::N_EVENT_RECEIVABLE,
-            libc::N_EVENT_SENDABLE,
-            libc::N_EVENT_CLOSED,
-            libc::N_EVENT_APP_ENDED,
-            libc::N_EVENT_SAVED,
+            libc::KABI_EVENT_RECEIVABLE,
+            libc::KABI_EVENT_SENDABLE,
+            libc::KABI_EVENT_CLOSED,
+            libc::KABI_EVENT_APP_ENDED,
+            libc::KABI_EVENT_SAVED,
         );
         f.debug_struct("nocturne_event")
             .field("token", &event.token)

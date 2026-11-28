@@ -4,7 +4,7 @@ use core::{convert::TryFrom, mem::MaybeUninit, num::NonZeroU32};
 
 pub fn getrandom_inner(mut dest: &mut [MaybeUninit<u8>]) -> Result<(), Error> {
     while !dest.is_empty() {
-        // SAFETY: n_random writes at most `dest.len()` bytes to `dest` and returns how many, or -N_ERR_*.
+        // SAFETY: n_random writes at most `dest.len()` bytes to `dest` and returns how many, or -KABI_ERR_*.
         let res = unsafe { libc::n_random(dest.as_mut_ptr().cast(), dest.len()) };
         if res > 0 && (res as usize) <= dest.len() {
             dest = &mut dest[res as usize..];

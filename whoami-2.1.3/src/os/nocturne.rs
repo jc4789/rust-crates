@@ -1,5 +1,5 @@
-//! Nocturne：利用者はサービス accounts の自分の記録（`N_ACCOUNTS_SELF`）、言語は言語の設定（`n_locale_languages`）、
-//! 機械の名は設定の機械の名（`n_machine_name`）、OS の名は `n_sysinfo`。
+//! Nocturne：利用者はサービス accounts の自分の記録（`KABI_ACCOUNTS_SELF`）、言語は言語の設定（`n_locale_languages`）、
+//! 機械の名は設定の機械の名（`n_machine_name`）、OS の名は `kabi_sysinfo`。
 
 use std::{
     ffi::{CStr, OsString},
@@ -27,9 +27,9 @@ fn failure(r: libc::n_result) -> Error {
 
 /// 呼ぶ側の利用者の名。システムの身元（利用者 0）には利用者の記録が無い。
 fn account_name() -> Result<String> {
-    let mut request: libc::n_accounts_request = unsafe { mem::zeroed() };
-    request.op = libc::N_ACCOUNTS_SELF as u32;
-    let mut reply: libc::n_accounts_reply = unsafe { mem::zeroed() };
+    let mut request: libc::kabi_accounts_request = unsafe { mem::zeroed() };
+    request.op = libc::KABI_ACCOUNTS_SELF as u32;
+    let mut reply: libc::kabi_accounts_reply = unsafe { mem::zeroed() };
     let r = unsafe { libc::n_accounts_call(&request, &mut reply) };
     if r < 0 {
         return Err(failure(r));
@@ -83,7 +83,7 @@ impl Target for Os {
     }
 
     fn distro(self) -> Result<String> {
-        let mut info: libc::n_sysinfo = unsafe { mem::zeroed() };
+        let mut info: libc::kabi_sysinfo = unsafe { mem::zeroed() };
         let r = unsafe { libc::n_machine_info(&mut info) };
         if r < 0 {
             return Err(failure(r));

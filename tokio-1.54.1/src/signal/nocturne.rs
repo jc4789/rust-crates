@@ -1,7 +1,7 @@
 //! Ctrl+C（Nocturne）。
 //!
 //! Nocturne にシグナルは無い。端末の Ctrl+C は、アプリの割込みチャンネル（`n_interrupts()`、
-//! `struct n_start` の `interrupts`）へのメッセージとして来る（docs/nocturne-native-abi.md §4）。シェルは
+//! `struct kabi_start` の `interrupts`）へのメッセージとして来る（docs/nocturne-native-abi.md §4）。シェルは
 //! Ctrl+C を、引き受けている（`n_interrupts_claim()`）アプリにだけメッセージで送り、ほかは止める。
 //!
 //! 最初の `ctrl_c()` で、チャンネルを待つスレッドを起こしてから引き受けを言い、その後は返さない：
@@ -44,7 +44,7 @@ fn listen(channel: libc::n_handle, told: watch::Sender<()>) {
                 channel,
                 message.as_mut_ptr().cast(),
                 message.len(),
-                (libc::N_CHANNEL_WAIT | libc::N_CHANNEL_DISCARD) as i32,
+                (libc::KABI_CHANNEL_WAIT | libc::KABI_CHANNEL_DISCARD) as i32,
                 std::ptr::null_mut(),
             )
         };

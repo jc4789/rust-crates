@@ -1,9 +1,9 @@
 //! 子のアプリを runtime の上で待つ（Nocturne）。
 //!
-//! 起こすのは std（`Command::spawn`）。終わりはアプリのハンドルが知らせる（`N_EVENT_APP_ENDED`、
+//! 起こすのは std（`Command::spawn`）。終わりはアプリのハンドルが知らせる（`KABI_EVENT_APP_ENDED`、
 //! docs/nocturne-native-abi.md §6）。管は channel の端（std の `sys::pipe`）で、一回の送りが一つの
 //! メッセージになる（§4）：読む側はメッセージを流れとして読み、書く側は送っても待たない
-//! （`N_EVENT_SENDABLE`）時だけ送る。`n_channel_send` には待たない送りが無く、受け手の溜めが credit に
+//! （`KABI_EVENT_SENDABLE`）時だけ送る。`n_channel_send` には待たない送りが無く、受け手の溜めが credit に
 //! 達すると待つので、送る前に別の待ち行列でその時の準備を見る。
 //!
 //! std の子と管は、ハンドルを渡す口（`IntoRawHandle`）を持たない。だから std の値を持ち主のまま持ち、
@@ -188,13 +188,13 @@ impl<T: AsRawHandle + Into<Stdio>> Reader<T> {
 fn receive(h: RawHandle, buf: &mut [u8], carry: &mut Vec<u8>, carry_at: &mut usize) -> io::Result<usize> {
     loop {
         let r = unsafe { libc::n_channel_receive(h, buf.as_mut_ptr().cast(), buf.len(), 0, std::ptr::null_mut()) };
-        if r == -(libc::N_ERR_CLOSED as libc::n_result) {
+        if r == -(libc::KABI_ERR_CLOSED as libc::n_result) {
             return Ok(0);
         }
-        if r == -(libc::N_ERR_TOO_LARGE as libc::n_result) {
+        if r == -(libc::KABI_ERR_TOO_LARGE as libc::n_result) {
             // 読み手はこの値だけなので、測ったメッセージはそのまま次にある。
             let size = cvt(unsafe {
-                libc::n_channel_receive(h, std::ptr::null_mut(), 0, libc::N_CHANNEL_PEEK as i32, std::ptr::null_mut())
+                libc::n_channel_receive(h, std::ptr::null_mut(), 0, libc::KABI_CHANNEL_PEEK as i32, std::ptr::null_mut())
             })? as usize;
             let mut whole = vec![0u8; size];
             let got = cvt(unsafe {
@@ -260,7 +260,7 @@ pub(crate) struct Writer {
 
 struct Writing {
     io: PollEvented<HandleSource<Number>>,
-    /// 送っても待たないか（`N_EVENT_SENDABLE`）を、待たずに見る待ち行列。
+    /// 送っても待たないか（`KABI_EVENT_SENDABLE`）を、待たずに見る待ち行列。
     probe: OwnedHandle,
     end: StdChildStdin,
 }
@@ -275,7 +275,7 @@ impl Writer {
         let q = cvt(unsafe { libc::n_events_create() }.into())? as RawHandle;
         // SAFETY: n_events_create が開いたハンドルで、ほかに持ち主は無い。
         let probe = unsafe { OwnedHandle::from_raw_handle(q) };
-        cvt(unsafe { libc::n_events_watch(q, h, libc::N_EVENT_SENDABLE, 0) })?;
+        cvt(unsafe { libc::n_events_watch(q, h, libc::KABI_EVENT_SENDABLE, 0) })?;
         let io = register(h, Interest::WRITABLE)?;
         Ok(Writer {
             open: Some(Writing { io, probe, end }),
@@ -293,7 +293,7 @@ impl Writer {
 impl Writing {
     /// 送っても待たない時だけ送る。相手が閉じた後も送れる（送りが誤りを返す）。
     fn send(&self, buf: &[u8]) -> io::Result<usize> {
-        let mut ready = [libc::n_event::default(); 1];
+        let mut ready = [libc::kabi_event::default(); 1];
         let n = cvt(unsafe { libc::n_events_wait(self.probe.as_raw_handle(), ready.as_mut_ptr(), 1, 0) })?;
         if n == 0 {
             return would_block();

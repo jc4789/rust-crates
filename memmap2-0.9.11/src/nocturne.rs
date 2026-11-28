@@ -10,7 +10,7 @@ use std::io;
 use std::os::nocturne::io::RawHandle;
 use std::ptr::NonNull;
 
-const PAGE: usize = libc::N_PAGE_SIZE as usize;
+const PAGE: usize = libc::KABI_PAGE_SIZE as usize;
 
 pub struct MmapInner {
     /// 写した頁の頭（`mapped` が 0 なら写していない）。
@@ -22,7 +22,7 @@ pub struct MmapInner {
     len: usize,
 }
 
-/// 負の `n_result`（`-N_ERR_*`）を std の OS の誤り（正の `N_ERR_*`）にする。
+/// 負の `n_result`（`-KABI_ERR_*`）を std の OS の誤り（正の `KABI_ERR_*`）にする。
 fn check(r: libc::n_result) -> io::Result<u64> {
     if r < 0 { Err(io::Error::from_raw_os_error((-r).clamp(1, i32::MAX as i64) as i32)) } else { Ok(r as u64) }
 }
@@ -53,7 +53,7 @@ impl MmapInner {
         let shared = unsafe { libc::n_document_map(file, offset - within as u64, mapped) };
         check(shared.into())?;
         let mut at = std::ptr::null_mut();
-        let r = unsafe { libc::n_shared_map(shared, mapped, libc::N_MEMORY_READ as i32, &mut at) };
+        let r = unsafe { libc::n_shared_map(shared, mapped, libc::KABI_MEMORY_READ as i32, &mut at) };
         unsafe { libc::n_handle_close(shared) };
         check(r)?;
         Ok(MmapInner { base: at.cast(), mapped, offset: within, len })
@@ -66,7 +66,7 @@ impl MmapInner {
         }
         let mapped = pages(len)?;
         let mut at = std::ptr::null_mut();
-        check(unsafe { libc::n_memory_reserve(mapped, 0, libc::N_MEMORY_READ_WRITE as i32, 0, &mut at) })?;
+        check(unsafe { libc::n_memory_reserve(mapped, 0, libc::KABI_MEMORY_READ_WRITE as i32, 0, &mut at) })?;
         Ok(MmapInner { base: at.cast(), mapped, offset: 0, len })
     }
 
@@ -136,7 +136,7 @@ impl MmapInner {
     }
 
     pub fn make_read_only(&mut self) -> io::Result<()> {
-        self.protect(libc::N_MEMORY_READ)
+        self.protect(libc::KABI_MEMORY_READ)
     }
 
     /// 実行できる頁はコードの領域（`n_code_install`）だけが作る。私的な頁は実行にできない。
@@ -146,7 +146,7 @@ impl MmapInner {
 
     /// 文書の頁は読むだけの写像なので、n_memory_protect が断る。
     pub fn make_mut(&mut self) -> io::Result<()> {
-        self.protect(libc::N_MEMORY_READ_WRITE)
+        self.protect(libc::KABI_MEMORY_READ_WRITE)
     }
 
     #[inline]

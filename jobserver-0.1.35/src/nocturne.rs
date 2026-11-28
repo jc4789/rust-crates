@@ -80,7 +80,7 @@ impl Client {
         };
         let (give, take) = (parse(give)?, parse(take)?);
         for h in [give, take] {
-            if unsafe { libc::n_handle_kind(h) } != libc::N_KIND_CHANNEL as libc::n_result {
+            if unsafe { libc::n_handle_kind(h) } != libc::KABI_KIND_CHANNEL as libc::n_result {
                 return Err(FromEnvErrorInner::CannotParse(format!(
                     "ハンドル {h} はチャンネルの端ではない"
                 )));
@@ -100,7 +100,7 @@ impl Client {
         let r = unsafe {
             libc::n_channel_receive(self.take, (&mut byte as *mut u8).cast(), 1, flags, &mut attached)
         };
-        if r == -(libc::N_ERR_NOT_READY as libc::n_result) {
+        if r == -(libc::KABI_ERR_NOT_READY as libc::n_result) {
             return Ok(None);
         }
         if attached >= 0 {
@@ -113,7 +113,7 @@ impl Client {
     }
 
     pub fn acquire(&self) -> io::Result<Acquired> {
-        self.receive(libc::N_CHANNEL_WAIT as libc::c_int)?
+        self.receive(libc::KABI_CHANNEL_WAIT as libc::c_int)?
             .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "待つ受け取りが札を返さなかった"))
     }
 
@@ -155,8 +155,8 @@ const TOKEN_EVENT: u64 = 1;
 /// 札か止めの知らせを待つ。止めなら None。
 fn wait_token(queue: libc::n_handle, client: &Client) -> io::Result<Option<Acquired>> {
     loop {
-        let mut event = libc::n_event::default();
-        check(unsafe { libc::n_events_wait(queue, &mut event, 1, libc::N_CLOCK_NEVER) })?;
+        let mut event = libc::kabi_event::default();
+        check(unsafe { libc::n_events_wait(queue, &mut event, 1, libc::KABI_CLOCK_NEVER) })?;
         if event.token == STOP_EVENT {
             return Ok(None);
         }
@@ -175,8 +175,8 @@ pub(crate) fn spawn_helper(
     let [stop, stopped] = channel_pair()?;
     let queue = unsafe { libc::n_events_create() };
     let watched = check(queue as libc::n_result).and_then(|_| {
-        check(unsafe { libc::n_events_watch(queue, stopped, libc::N_EVENT_RECEIVABLE, STOP_EVENT) })?;
-        check(unsafe { libc::n_events_watch(queue, client.inner.take, libc::N_EVENT_RECEIVABLE, TOKEN_EVENT) })
+        check(unsafe { libc::n_events_watch(queue, stopped, libc::KABI_EVENT_RECEIVABLE, STOP_EVENT) })?;
+        check(unsafe { libc::n_events_watch(queue, client.inner.take, libc::KABI_EVENT_RECEIVABLE, TOKEN_EVENT) })
     });
     if let Err(e) = watched {
         unsafe {

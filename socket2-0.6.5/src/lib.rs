@@ -237,14 +237,14 @@ impl Domain {
     /// Domain for IPv4 communication, corresponding to `AF_INET`.
     #[cfg(not(target_os = "nocturne"))]
     pub const IPV4: Domain = Domain(sys::AF_INET);
-    /// IPv4（Nocturne の網の住所の family `N_NET_IPV4`）。
+    /// IPv4（Nocturne の網の住所の family `KABI_NET_IPV4`）。
     #[cfg(target_os = "nocturne")]
     pub const IPV4: Domain = Domain(sys::DOMAIN_IPV4);
 
     /// Domain for IPv6 communication, corresponding to `AF_INET6`.
     #[cfg(not(target_os = "nocturne"))]
     pub const IPV6: Domain = Domain(sys::AF_INET6);
-    /// IPv6（Nocturne の網の住所の family `N_NET_IPV6`）。
+    /// IPv6（Nocturne の網の住所の family `KABI_NET_IPV6`）。
     #[cfg(target_os = "nocturne")]
     pub const IPV6: Domain = Domain(sys::DOMAIN_IPV6);
 
