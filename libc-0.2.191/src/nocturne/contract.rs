@@ -972,7 +972,7 @@ unsafe extern "C" {
     /// 終わり方がプログラムの成功か：exited で code 0。
     pub fn n_app_end_success(end: *const n_app_end) -> n_result;
     /// このアプリを失敗として打ち切る（aborted）。from は打ち切りを呼んだ番地で、待つ者に見せる。戻らない。
-    pub fn n_app_abort(from: usize);
+    pub fn n_app_abort(from: usize) -> !;
     /// アプリを止める。
     pub fn n_app_stop(app: n_app, options: n_app_stop_options) -> n_result;
     /// このアプリの識別子。
@@ -5484,6 +5484,8 @@ unsafe extern "C" {
     pub fn n_user_folder(path: *mut u8, path_capacity: usize) -> n_result;
     /// このプロセスの一時のフォルダー（利用者のフォルダーの AppData\Temp。システムの身元には無く "C:\"）。
     pub fn n_temp_folder(path: *mut u8, path_capacity: usize) -> n_result;
+    /// TLS の検証が信じるルート証明書を置くシステムのフォルダー（中の文書は PEM か DER の証明書）。
+    pub fn n_certificates_folder(path: *mut u8, path_capacity: usize) -> n_result;
     /// このアプリのデータのフォルダー <利用者のフォルダー>\AppData\<アプリの身元> を、無ければ作って path にコピーする。アプリの
     /// 身元を持たない登録されていないプログラムは not_found で、データは親が渡したフォルダーか利用者が選んだ文書に置く。
     pub fn n_app_data_folder(path: *mut u8, path_capacity: usize) -> n_result;
@@ -6285,6 +6287,26 @@ const _: () = assert!(core::mem::size_of::<n_setting_monitor_place>() == 12);
 const _: () = assert!(core::mem::offset_of!(n_setting_monitor_place, x) == 0);
 const _: () = assert!(core::mem::offset_of!(n_setting_monitor_place, y) == 4);
 const _: () = assert!(core::mem::offset_of!(n_setting_monitor_place, placed) == 8);
+/// 網の adapter の固定の住所（net_fixed の値。装置は adapter の MAC の setting_device）。ip の family が any なら固定せず、
+/// IPv4 は DHCP、IPv6 はルーターの案内と DHCPv6 に従う。gateway の family が any なら router なし。prefix は接頭辞の bit の数。
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct n_setting_net_fixed {
+    pub ip: n_net_ip,
+    pub gateway: n_net_ip,
+    pub prefix: u8,
+    pub reserved: [u8; 7],
+}
+impl Default for n_setting_net_fixed {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+const _: () = assert!(core::mem::size_of::<n_setting_net_fixed>() == 56);
+const _: () = assert!(core::mem::offset_of!(n_setting_net_fixed, ip) == 0);
+const _: () = assert!(core::mem::offset_of!(n_setting_net_fixed, gateway) == 24);
+const _: () = assert!(core::mem::offset_of!(n_setting_net_fixed, prefix) == 48);
+const _: () = assert!(core::mem::offset_of!(n_setting_net_fixed, reserved) == 49);
 /// 鍵の宣言。アプリの鍵（領域 program）は人に見せる文（label、about、options）を持ち、システムの鍵は空にする（設定の窓が
 /// 鍵の名で文を引く）。保存された値は鍵の名で結ばれるので、版の間で番号を変えても値は残り、名を変えると前の値は届かない。
 #[repr(C)]
@@ -6859,7 +6881,7 @@ unsafe extern "C" {
     /// 誰も thread_join しないと言う。終わったスレッドの記録はすぐ片付く。
     pub fn n_thread_detach(thread: u32) -> n_result;
     /// 呼んだスレッドを終える（スレッドごとの変数の破棄子を走らせる）。戻らない。
-    pub fn n_thread_exit();
+    pub fn n_thread_exit() -> !;
     /// 呼んだスレッドの番号。
     pub fn n_thread_id() -> u32;
     /// 呼んだスレッドの、系のスレッドの一覧と報告での名前。31 byte を越えれば、UTF-8 の並びを割らない所で切る。
