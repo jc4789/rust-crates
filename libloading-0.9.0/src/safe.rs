@@ -4,6 +4,8 @@ use super::os::unix as imp; // the implementation used here doesn't matter parti
 use super::os::unix as imp;
 #[cfg(all(not(libloading_docs), windows))]
 use super::os::windows as imp;
+#[cfg(all(not(libloading_docs), target_os = "nocturne"))]
+use super::os::nocturne as imp;
 use super::Error;
 use crate::as_filename::AsFilename;
 use crate::as_symbol_name::AsSymbolName;

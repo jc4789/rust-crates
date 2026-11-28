@@ -24,6 +24,23 @@ impl From<&CStr> for DlError {
     }
 }
 
+/// Nocturne の中核のライブラリーのイメージの読み込みの誤り（理由の文）。
+pub struct NocturneError(pub(crate) CString);
+
+impl core::error::Error for NocturneError {}
+
+impl core::fmt::Debug for NocturneError {
+    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+        core::fmt::Debug::fmt(&self.0, f)
+    }
+}
+
+impl core::fmt::Display for NocturneError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.0.to_string_lossy())
+    }
+}
+
 /// A Windows API error.
 #[derive(Copy, Clone)]
 pub struct WindowsError(pub(crate) i32);
@@ -101,6 +118,16 @@ pub enum Error {
     },
     /// The `FreeLibrary` call failed and system did not report an error.
     FreeLibraryUnknown,
+    /// Nocturne のライブラリーを読み込めない（文書を開けない、契約を提供しない、結び付けの失敗）。
+    ImageLoad {
+        /// 理由。
+        source: NocturneError,
+    },
+    /// Nocturne のライブラリーにシンボルが無い。
+    ImageSymbol {
+        /// 理由。
+        source: NocturneError,
+    },
     /// The requested type cannot possibly work.
     IncompatibleSize,
     /// Input symbol of filename contains interior 0/null elements.
@@ -116,6 +143,7 @@ impl core::error::Error for Error {
             | GetProcAddress { source }
             | FreeLibrary { source } => Some(source),
             DlOpen { source } | DlSym { source } | DlClose { source } => Some(source),
+            ImageLoad { source } | ImageSymbol { source } => Some(source),
             DlOpenUnknown
             | DlSymUnknown
             | DlCloseUnknown
@@ -158,6 +186,8 @@ impl core::fmt::Display for Error {
             FreeLibraryUnknown => {
                 write!(f, "FreeLibrary failed, but system did not report the error")
             }
+            ImageLoad { .. } => write!(f, "ライブラリーを読み込めない"),
+            ImageSymbol { .. } => write!(f, "ライブラリーにシンボルが無い"),
             InteriorZeroElements => write!(f, "interior zero element in parameter"),
             IncompatibleSize => write!(f, "requested type cannot possibly work"),
         }

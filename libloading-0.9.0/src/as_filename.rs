@@ -15,6 +15,28 @@ pub(crate) trait Sealed {
         self,
         function: impl FnOnce(*const core::ffi::c_char) -> Result<R, crate::Error>,
     ) -> Result<R, crate::Error>;
+
+    /// Nocturne のパス（バイトの列）を NUL で終えて `function` に渡す。
+    #[cfg(target_os = "nocturne")]
+    #[doc(hidden)]
+    fn nocturne_filename<R>(
+        self,
+        function: impl FnOnce(*const core::ffi::c_char) -> Result<R, crate::Error>,
+    ) -> Result<R, crate::Error>;
+}
+
+/// `bytes` を NUL で終えて `function` に渡す（終わりが NUL ならそのまま）。
+#[cfg(target_os = "nocturne")]
+fn nul_terminated<R>(
+    bytes: &[u8],
+    function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
+) -> Result<R, Error> {
+    if crate::util::check_null_bytes(bytes)? {
+        function(bytes.as_ptr().cast())
+    } else {
+        let buffer = crate::util::copy_and_push(bytes, 0);
+        function(buffer.as_ptr().cast())
+    }
 }
 
 /// This trait is implemented for types that can be used as a filename when loading new
@@ -51,6 +73,14 @@ impl Sealed for &str {
             function(buffer.as_ptr().cast())
         }
     }
+
+    #[cfg(target_os = "nocturne")]
+    fn nocturne_filename<R>(
+        self,
+        function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
+    ) -> Result<R, Error> {
+        nul_terminated(self.as_bytes(), function)
+    }
 }
 
 impl AsFilename for &String {}
@@ -69,6 +99,14 @@ impl Sealed for &String {
         function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
     ) -> Result<R, Error> {
         self.as_str().posix_filename(function)
+    }
+
+    #[cfg(target_os = "nocturne")]
+    fn nocturne_filename<R>(
+        self,
+        function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
+    ) -> Result<R, Error> {
+        nul_terminated(self.as_bytes(), function)
     }
 }
 
@@ -93,6 +131,14 @@ impl Sealed for String {
             self.push('\0');
             function(self.as_ptr().cast())
         }
+    }
+
+    #[cfg(target_os = "nocturne")]
+    fn nocturne_filename<R>(
+        self,
+        function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
+    ) -> Result<R, Error> {
+        nul_terminated(self.as_bytes(), function)
     }
 }
 
@@ -133,6 +179,14 @@ mod std {
                 function(buffer.as_ptr().cast())
             }
         }
+
+        #[cfg(target_os = "nocturne")]
+        fn nocturne_filename<R>(
+            self,
+            function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
+        ) -> Result<R, Error> {
+            super::nul_terminated(std::os::nocturne::ffi::OsStrExt::as_bytes(self), function)
+        }
     }
 
     impl AsFilename for &OsString {}
@@ -151,6 +205,14 @@ mod std {
             function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
         ) -> Result<R, Error> {
             self.as_os_str().posix_filename(function)
+        }
+
+        #[cfg(target_os = "nocturne")]
+        fn nocturne_filename<R>(
+            self,
+            function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
+        ) -> Result<R, Error> {
+            super::nul_terminated(std::os::nocturne::ffi::OsStrExt::as_bytes(self.as_os_str()), function)
         }
     }
 
@@ -181,6 +243,14 @@ mod std {
                 function(bytes.as_ptr().cast())
             }
         }
+
+        #[cfg(target_os = "nocturne")]
+        fn nocturne_filename<R>(
+            self,
+            function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
+        ) -> Result<R, Error> {
+            super::nul_terminated(std::os::nocturne::ffi::OsStrExt::as_bytes(self.as_os_str()), function)
+        }
     }
 
     impl AsFilename for std::path::PathBuf {}
@@ -199,6 +269,14 @@ mod std {
             function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
         ) -> Result<R, Error> {
             self.into_os_string().posix_filename(function)
+        }
+
+        #[cfg(target_os = "nocturne")]
+        fn nocturne_filename<R>(
+            self,
+            function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
+        ) -> Result<R, Error> {
+            super::nul_terminated(std::os::nocturne::ffi::OsStrExt::as_bytes(self.as_os_str()), function)
         }
     }
 
@@ -219,6 +297,14 @@ mod std {
         ) -> Result<R, Error> {
             self.as_os_str().posix_filename(function)
         }
+
+        #[cfg(target_os = "nocturne")]
+        fn nocturne_filename<R>(
+            self,
+            function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
+        ) -> Result<R, Error> {
+            super::nul_terminated(std::os::nocturne::ffi::OsStrExt::as_bytes(self.as_os_str()), function)
+        }
     }
 
     impl AsFilename for &std::path::Path {}
@@ -237,6 +323,14 @@ mod std {
             function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
         ) -> Result<R, Error> {
             self.as_os_str().posix_filename(function)
+        }
+
+        #[cfg(target_os = "nocturne")]
+        fn nocturne_filename<R>(
+            self,
+            function: impl FnOnce(*const core::ffi::c_char) -> Result<R, Error>,
+        ) -> Result<R, Error> {
+            super::nul_terminated(std::os::nocturne::ffi::OsStrExt::as_bytes(self.as_os_str()), function)
         }
     }
 }

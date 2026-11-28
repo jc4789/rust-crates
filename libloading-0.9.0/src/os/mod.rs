@@ -25,3 +25,7 @@ pub mod unix;
 #[cfg(any(windows, libloading_docs))]
 #[cfg_attr(libloading_docs, doc(cfg(windows)))]
 pub mod windows;
+
+/// Nocturne のライブラリーの読み込み。
+#[cfg(target_os = "nocturne")]
+pub mod nocturne;
