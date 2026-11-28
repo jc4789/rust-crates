@@ -3452,8 +3452,8 @@ unsafe extern "C" {
     /// ids の容量まで書き、全部の数を返す（更新の後に古い版を使い続けているアプリの一覧）。
     pub fn n_image_users(document: n_document, ids: *mut u64, ids_capacity: usize) -> n_result;
     /// ベースが base のイメージの、プロバイダー provider のエクスポート name の番地（転送のエクスポートは行き先の番地）。
-    /// provider が空なら、イメージの中を名前だけで引く（名前が二つのプロバイダーにあれば not_found）。nocturne.abi の
-    /// シンボルは返さない。
+    /// provider が空なら、イメージの中を名前だけで引き、名前が二つのプロバイダーにあれば invalid（無いことと分け、呼ぶ側が
+    /// provider を名指して引き直せるようにする）。nocturne.abi のシンボルは返さない。
     pub fn n_image_symbol(base: usize, provider: *const u8, provider_bytes: usize, name: *const u8, name_bytes: usize) -> n_result;
     /// address を含むイメージ（エントリーイメージも）。どのイメージにも無ければ not_found。ロックを取らず、どのスレッドの
     /// どこからでも待たない（巻き戻し、落ちた時の報告、締め切りのスレッドが使う）。
@@ -3463,9 +3463,10 @@ unsafe extern "C" {
     /// ベースが base のイメージの全体の範囲 [base, base + span)。image_prepare に渡す。
     pub fn n_image_range(base: usize, range: *mut n_range) -> n_result;
     /// 締め切りのスレッドの前に、範囲の並びのページを作って固定する：CODE と CONSTANT、RELOCATED と DATA の私的なページ、DATA の
-    /// 0 の部分と、それらを写すページの表。作る分はプロセスの記憶の約束に、固定する分は区画の固定できる量に数え、どちらかを
-    /// 超えるか記憶が足りなければ失敗する。どれかのイメージの外の頁を含む範囲は invalid で、何も固定しない。固定は
-    /// image_release かプロセスの終わりまで続く。
+    /// 0 の部分と、それらをマップするページの表。新しく固定する頁は区画の固定できる量に数える。作る頁はアクセスと同じ道で
+    /// 約束（memory_commit）の外の空きから取り、約束を持つほかの頁の frame を減らさない。固定できる量を超えるか、作る頁と
+    /// その頁の表の frame が今空いていなければ no_memory で、何も固定しない。どれかのイメージの外の頁を含む範囲は invalid で、
+    /// 何も固定しない。固定は image_release かプロセスの終わりまで続く。
     pub fn n_image_prepare(ranges: *const n_range, ranges_count: usize) -> n_result;
     /// 範囲を順に解く。固定していないページを含む範囲で invalid を返し、それより前の範囲は解けたままにする。
     pub fn n_image_release(ranges: *const n_range, ranges_count: usize) -> n_result;
@@ -4100,6 +4101,9 @@ unsafe extern "C" {
     /// none で取ってどの頁も commit していない予約の全体をコードの領域にする。それからは予約の頁に memory_ の関数を使えない。
     /// ハンドルはほかのアプリへ渡せない。実行できる記憶を新しく作る権利が要る。
     pub fn n_code_create(reservation: usize, bytes: usize, result: *mut n_code) -> n_result;
+    /// このプロセスがコードの領域を作れるか：実行できる記憶を新しく作る権利を持つか。持たなければ code_create と code_place は
+    /// denied で断る。問いだけで、領域も予約も作らない。
+    pub fn n_code_allowed() -> u8;
     /// 区画の中身を領域の新しい頁へコピーする。入れた頁は外すまで変わらない。区画の頁に前の入れが残っていれば invalid。
     pub fn n_code_install(code: n_code, segments: *const n_code_segment, segments_count: usize, tables: *const n_code_tables) -> n_result;
     /// [offset, offset + bytes) の入れを外す。入れの一部だけにかかれば invalid。ハンドルを閉じると全部が外れて予約が返る。
@@ -6528,10 +6532,13 @@ unsafe extern "C" {
     pub fn n_setting_list(declarations: *mut n_setting_decl, declarations_capacity: usize, declarations_element_bytes: usize) -> n_result;
     /// プログラムの鍵の宣言（プログラムの始めに一度。同じ宣言を繰り返してよい）。型か範囲を変えると、合わない値は捨てられる。
     pub fn n_setting_declare(declarations: *const n_setting_decl, declarations_count: usize, declarations_element_bytes: usize, reason: *mut n_setting_reason) -> n_result;
-    /// 領域の持ち主（システムのサービス）になる：専用の接続を開いて領域の鍵の宣言を送り、そのチャネルを返す。接続を閉じれば
-    /// 持ち主でなくなる。適用の依頼は setting_owner_take で取る。
-    pub fn n_setting_owner_open(declarations: *const n_setting_decl, declarations_count: usize, declarations_element_bytes: usize, result: *mut n_channel) -> n_result;
-    /// 機械の事実が変わって鍵の範囲や選べる値やこの機械で効くかが変わった時、同じ接続から宣言し直す。答えは待たない。
+    /// 領域の持ち主（システムのサービス）になる：専用の接続を開いて領域の鍵の宣言を送り、settings が宣言の全部を受け入れるまで
+    /// until まで待って、そのチャネルを返す。戻った後は、ほかのプログラムがその鍵を読み書きできる（依存する者を起動してよいと
+    /// 知らせる service_ready はこの後に呼ぶ）。宣言は順に入り、断られた宣言があればその結果コードで失敗して接続を閉じる。
+    /// 接続を閉じれば持ち主でなくなる。適用の依頼は setting_owner_take で取る。
+    pub fn n_setting_owner_open(declarations: *const n_setting_decl, declarations_count: usize, declarations_element_bytes: usize, until: u64, result: *mut n_channel) -> n_result;
+    /// 機械の事実が変わって鍵の範囲や選べる値やこの機械で効くかが変わった時、同じ接続から宣言し直す。答えは待たず、
+    /// setting_owner_take が受ける。
     pub fn n_setting_owner_declare(owner: n_channel, declarations: *const n_setting_decl, declarations_count: usize, declarations_element_bytes: usize) -> n_result;
     /// 適用の依頼を一つ取る：request と、値を value に書き、値の byte の数を返す。値が容量より長ければ取らずに長さだけを返す。
     /// 断られた宣言の答えが先に届いていれば、その結果コードで失敗する。依頼が無ければ not_ready。
