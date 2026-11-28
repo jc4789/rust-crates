@@ -1635,4 +1635,4 @@ pub mod signatures {
     pub type towctrans = unsafe extern "C" fn(wint_t, wctrans_t) -> wint_t;
     pub type wctrans = unsafe extern "C" fn(*const crate::c_char) -> wctrans_t;
 }
-// 結ばない関数（long double は Rust に型が無い）：__iscanonicall, fabsl, ilogbl, ldexpl, logbl, strfroml, strtold, wcstold
+// 結ばない関数（long double は Rust に型が無い）：__iscanonicall, copysignl, fabsl, fdiml, fmaxl, fminl, ilogbl, ldexpl, logbl, scalblnl, scalbnl, sqrtl, strfroml, strtold, wcstold
