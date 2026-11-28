@@ -1,9 +1,9 @@
 //! 子のアプリを runtime の上で待つ（Nocturne）。
 //!
-//! 起こすのは std（`Command::spawn`）。終わりはアプリのハンドルが知らせる（`KABI_EVENT_APP_ENDED`、
+//! 起動するのは std（`Command::spawn`）。終わりはアプリのハンドルが知らせる（イベントの app_ended、
 //! docs/nocturne-native-abi.md §6）。管は channel の端（std の `sys::pipe`）で、一回の送りが一つの
 //! メッセージになる（§4）：読む側はメッセージを流れとして読み、書く側は送っても待たない
-//! （`KABI_EVENT_SENDABLE`）時だけ送る。`n_channel_send` には待たない送りが無く、受け手の溜めが credit に
+//! （sendable）時だけ送る。`n_channel_send` には待たない送りが無く、受け手の溜めが credit に
 //! 達すると待つので、送る前に別の待ち行列でその時の準備を見る。
 //!
 //! std の子と管は、ハンドルを渡す口（`IntoRawHandle`）を持たない。だから std の値を持ち主のまま持ち、
@@ -45,6 +45,20 @@ fn cvt(r: libc::n_result) -> io::Result<u64> {
     } else {
         Ok(r as u64)
     }
+}
+
+fn channel(h: RawHandle) -> libc::n_channel {
+    libc::n_channel { handle: h }
+}
+
+/// 次のメッセージを容量 `cap` の `data` へ受ける。添え物は管に要らないので閉じる。
+fn receive_into(h: RawHandle, data: *mut u8, cap: usize, options: libc::n_channel_receive_options) -> libc::n_result {
+    let mut attached = libc::n_handle { handle: -1 };
+    let r = unsafe { libc::n_channel_receive(channel(h), data, cap, &mut attached, options) };
+    if attached.handle >= 0 {
+        unsafe { libc::n_handle_close(attached) };
+    }
+    r
 }
 
 fn would_block<T>() -> io::Result<T> {
@@ -187,19 +201,17 @@ impl<T: AsRawHandle + Into<Stdio>> Reader<T> {
 /// メッセージは何も運ばないので次を見る。相手が閉じて残りも無ければ 0。
 fn receive(h: RawHandle, buf: &mut [u8], carry: &mut Vec<u8>, carry_at: &mut usize) -> io::Result<usize> {
     loop {
-        let r = unsafe { libc::n_channel_receive(h, buf.as_mut_ptr().cast(), buf.len(), 0, std::ptr::null_mut()) };
-        if r == -(libc::KABI_ERR_CLOSED as libc::n_result) {
+        let none = libc::n_channel_receive_options(0);
+        let r = receive_into(h, buf.as_mut_ptr(), buf.len(), none);
+        if r == -(libc::N_ERR_CLOSED as libc::n_result) {
             return Ok(0);
         }
-        if r == -(libc::KABI_ERR_TOO_LARGE as libc::n_result) {
-            // 読み手はこの値だけなので、測ったメッセージはそのまま次にある。
-            let size = cvt(unsafe {
-                libc::n_channel_receive(h, std::ptr::null_mut(), 0, libc::KABI_CHANNEL_PEEK as i32, std::ptr::null_mut())
-            })? as usize;
+        // 無ければ not_ready（WouldBlock）。
+        let size = cvt(r)? as usize;
+        if size > buf.len() {
+            // 受けずに大きさだけが返った。読み手はこの値だけなので、測ったメッセージはそのまま次にある。
             let mut whole = vec![0u8; size];
-            let got = cvt(unsafe {
-                libc::n_channel_receive(h, whole.as_mut_ptr().cast(), size, 0, std::ptr::null_mut())
-            })? as usize;
+            let got = cvt(receive_into(h, whole.as_mut_ptr(), size, none))? as usize;
             whole.truncate(got);
             let n = buf.len().min(got);
             buf[..n].copy_from_slice(&whole[..n]);
@@ -207,9 +219,8 @@ fn receive(h: RawHandle, buf: &mut [u8], carry: &mut Vec<u8>, carry_at: &mut usi
             *carry_at = n;
             return Ok(n);
         }
-        let n = cvt(r)? as usize;
-        if n != 0 {
-            return Ok(n);
+        if size != 0 {
+            return Ok(size);
         }
     }
 }
@@ -260,7 +271,7 @@ pub(crate) struct Writer {
 
 struct Writing {
     io: PollEvented<HandleSource<Number>>,
-    /// 送っても待たないか（`KABI_EVENT_SENDABLE`）を、待たずに見る待ち行列。
+    /// 送っても待たないか（sendable）を、待たずに見るイベントキュー。
     probe: OwnedHandle,
     end: StdChildStdin,
 }
@@ -272,10 +283,11 @@ fn closed() -> io::Error {
 impl Writer {
     fn new(end: StdChildStdin) -> io::Result<Writer> {
         let h = end.as_raw_handle();
-        let q = cvt(unsafe { libc::n_events_create() }.into())? as RawHandle;
+        let mut q = libc::n_events { handle: -1 };
+        cvt(unsafe { libc::n_events_create(&mut q) })?;
         // SAFETY: n_events_create が開いたハンドルで、ほかに持ち主は無い。
-        let probe = unsafe { OwnedHandle::from_raw_handle(q) };
-        cvt(unsafe { libc::n_events_watch(q, h, libc::KABI_EVENT_SENDABLE, 0) })?;
+        let probe = unsafe { OwnedHandle::from_raw_handle(q.handle) };
+        cvt(unsafe { libc::n_events_watch(q, libc::n_handle { handle: h }, libc::n_event::SENDABLE, 0) })?;
         let io = register(h, Interest::WRITABLE)?;
         Ok(Writer {
             open: Some(Writing { io, probe, end }),
@@ -293,14 +305,19 @@ impl Writer {
 impl Writing {
     /// 送っても待たない時だけ送る。相手が閉じた後も送れる（送りが誤りを返す）。
     fn send(&self, buf: &[u8]) -> io::Result<usize> {
-        let mut ready = [libc::kabi_event::default(); 1];
-        let n = cvt(unsafe { libc::n_events_wait(self.probe.as_raw_handle(), ready.as_mut_ptr(), 1, 0) })?;
-        if n == 0 {
+        let mut ready = libc::n_notification { token: 0, events: libc::n_event(0), reserved: 0, time: 0 };
+        let probe = libc::n_events { handle: self.probe.as_raw_handle() };
+        // 過ぎた期限 0 の待ちは、準備が無ければ timeout。
+        let n = unsafe { libc::n_events_wait(probe, &mut ready, 1, 0) };
+        if n == -(libc::N_ERR_TIMEOUT as libc::n_result) || n == 0 {
             return would_block();
         }
+        cvt(n)?;
         let piece = &buf[..buf.len().min(SEND_MAX)];
-        let r = unsafe { libc::n_channel_send(self.end.as_raw_handle(), piece.as_ptr().cast(), piece.len(), -1) };
-        cvt(r).map(|n| n as usize)
+        let r = unsafe {
+            libc::n_channel_send(channel(self.end.as_raw_handle()), piece.as_ptr(), piece.len(), libc::n_handle { handle: -1 })
+        };
+        cvt(r).map(|_| piece.len())
     }
 }
 

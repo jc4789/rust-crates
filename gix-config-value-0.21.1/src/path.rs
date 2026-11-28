@@ -65,27 +65,32 @@ pub mod interpolate {
         // Nocturne：利用者の台帳（サービス accounts）から名で引き、その利用者のフォルダーを返す。
         #[cfg(target_os = "nocturne")]
         {
-            let mut accounts: *mut libc::kabi_account = std::ptr::null_mut();
-            // SAFETY: 成功なら accounts は返した数の記録の新しい配列で、free で返す。
-            #[expect(unsafe_code)]
-            let count = unsafe { libc::n_accounts_list(&mut accounts) };
-            if count < 0 || accounts.is_null() {
-                return None;
+            use std::ffi::OsStr;
+            use std::os::nocturne::ffi::OsStrExt;
+            // 名とフォルダーは 0 の byte で埋めた欄。
+            fn field(bytes: &[u8]) -> &[u8] {
+                &bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len())]
             }
-            // SAFETY: 上の配列。名とフォルダーは NUL で終わる。
-            #[expect(unsafe_code)]
-            let folder = unsafe {
-                use std::ffi::{CStr, OsStr};
-                use std::os::nocturne::ffi::OsStrExt;
-                let list = std::slice::from_raw_parts(accounts, count as usize);
-                let found = list
-                    .iter()
-                    .find(|a| CStr::from_ptr(a.name.as_ptr()).to_bytes() == name.as_bytes())
-                    .map(|a| PathBuf::from(OsStr::from_bytes(CStr::from_ptr(a.folder.as_ptr()).to_bytes())));
-                libc::free(accounts.cast());
-                found
-            };
-            folder
+            // n_accounts_list は容量まで書いて全部の数を返す：足りなければ広げて呼び直す。
+            let mut list: Vec<libc::n_account> = Vec::new();
+            loop {
+                // SAFETY: list の容量まで記録を書き、全部の数を返す。
+                #[expect(unsafe_code)]
+                let count = unsafe { libc::n_accounts_list(list.as_mut_ptr(), list.capacity()) };
+                let count = usize::try_from(count).ok()?;
+                if count <= list.capacity() {
+                    // SAFETY: 上で count 個を書いた。
+                    #[expect(unsafe_code)]
+                    unsafe {
+                        list.set_len(count)
+                    };
+                    break;
+                }
+                list.reserve_exact(count);
+            }
+            list.iter()
+                .find(|a| field(&a.name) == name.as_bytes())
+                .map(|a| PathBuf::from(OsStr::from_bytes(field(&a.folder))))
         }
         #[cfg(any(
             target_os = "android",

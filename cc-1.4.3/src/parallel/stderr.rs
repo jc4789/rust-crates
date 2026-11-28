@@ -50,19 +50,20 @@ pub fn set_non_blocking(pipe: &impl std::os::unix::io::AsRawFd) -> Result<(), Er
     set_flags(fd, flags | libc::O_NONBLOCK)
 }
 
-/// Nocturne：子の stderr はチャンネル。次のメッセージの大きさを待たずに見る（KABI_CHANNEL_PEEK）。無ければ 0、
+/// Nocturne：子の stderr はチャンネル。次のメッセージの大きさを待たずに見る（n_channel_receive の peek）。無ければ 0、
 /// 相手が閉じていれば 1（読みが終わりを言う）。長さ 0 のメッセージは何も運ばないので捨てる。
 #[cfg(target_os = "nocturne")]
 pub fn bytes_available(stderr: &mut ChildStderr) -> Result<usize, Error> {
     use std::os::nocturne::io::AsRawHandle;
-    let h = stderr.as_raw_handle();
-    let look = |flags: u32| unsafe {
-        libc::n_channel_receive(h, std::ptr::null_mut(), 0, flags as _, std::ptr::null_mut())
+    let channel = libc::n_channel { handle: stderr.as_raw_handle() };
+    let look = |options: libc::n_channel_receive_options| unsafe {
+        let mut attached = libc::n_handle { handle: -1 };
+        libc::n_channel_receive(channel, std::ptr::NonNull::dangling().as_ptr(), 0, &mut attached, options)
     };
-    let r = look(libc::KABI_CHANNEL_PEEK as u32);
-    if r == -(libc::KABI_ERR_NOT_READY as libc::n_result) {
+    let r = look(libc::n_channel_receive_options::PEEK);
+    if r == -(libc::N_ERR_NOT_READY as libc::n_result) {
         Ok(0)
-    } else if r == -(libc::KABI_ERR_CLOSED as libc::n_result) {
+    } else if r == -(libc::N_ERR_CLOSED as libc::n_result) {
         Ok(1)
     } else if r < 0 {
         Err(Error::new(
@@ -70,7 +71,7 @@ pub fn bytes_available(stderr: &mut ChildStderr) -> Result<usize, Error> {
             format!("n_channel_receive failed with {}", std::io::Error::from_raw_os_error((-r) as i32)),
         ))
     } else if r == 0 {
-        look(libc::KABI_CHANNEL_DISCARD as u32);
+        look(libc::n_channel_receive_options::DISCARD);
         Ok(0)
     } else {
         Ok(r as usize)

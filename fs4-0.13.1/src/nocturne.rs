@@ -10,11 +10,12 @@ use std::os::nocturne::io::RawHandle;
 use std::path::Path;
 
 /// 文書の全部の錠。待たずに取れなければ `Ok(false)`。
-pub(crate) fn claim(h: RawHandle, how: u32, wait: bool) -> Result<bool> {
-    let r = unsafe { libc::n_document_claim(h, how as libc::c_int, wait) };
+pub(crate) fn claim(h: RawHandle, how: libc::n_document_claim_kind, wait: bool) -> Result<bool> {
+    let document = libc::n_document { handle: h };
+    let r = unsafe { libc::n_document_claim(document, 0, libc::N_DOCUMENT_WHOLE, how, wait as u8) };
     if r >= 0 {
         Ok(true)
-    } else if !wait && r == -(libc::KABI_ERR_NOT_READY as libc::n_result) {
+    } else if !wait && r == -(libc::N_ERR_NOT_READY as libc::n_result) {
         Ok(false)
     } else {
         Err(Error::from_raw_os_error((-r) as i32))
@@ -22,7 +23,7 @@ pub(crate) fn claim(h: RawHandle, how: u32, wait: bool) -> Result<bool> {
 }
 
 pub(crate) fn release(h: RawHandle) -> Result<()> {
-    let r = unsafe { libc::n_document_release(h) };
+    let r = unsafe { libc::n_document_release(libc::n_document { handle: h }, 0, libc::N_DOCUMENT_WHOLE) };
     if r < 0 {
         Err(Error::from_raw_os_error((-r) as i32))
     } else {
@@ -39,19 +40,19 @@ macro_rules! lock_impl {
         }
 
         pub fn lock_shared(file: &$file) -> std::io::Result<()> {
-            crate::nocturne::claim(raw(file), libc::KABI_CLAIM_SHARED, true).map(|_| ())
+            crate::nocturne::claim(raw(file), libc::n_document_claim_kind::SHARED, true).map(|_| ())
         }
 
         pub fn lock_exclusive(file: &$file) -> std::io::Result<()> {
-            crate::nocturne::claim(raw(file), libc::KABI_CLAIM_EXCLUSIVE, true).map(|_| ())
+            crate::nocturne::claim(raw(file), libc::n_document_claim_kind::EXCLUSIVE, true).map(|_| ())
         }
 
         pub fn try_lock_shared(file: &$file) -> std::io::Result<bool> {
-            crate::nocturne::claim(raw(file), libc::KABI_CLAIM_SHARED, false)
+            crate::nocturne::claim(raw(file), libc::n_document_claim_kind::SHARED, false)
         }
 
         pub fn try_lock_exclusive(file: &$file) -> std::io::Result<bool> {
-            crate::nocturne::claim(raw(file), libc::KABI_CLAIM_EXCLUSIVE, false)
+            crate::nocturne::claim(raw(file), libc::n_document_claim_kind::EXCLUSIVE, false)
         }
 
         pub fn unlock(file: &$file) -> std::io::Result<()> {
@@ -164,19 +165,19 @@ pub(crate) mod async_impl {
 }
 
 pub fn lock_error() -> Error {
-    Error::from_raw_os_error(libc::KABI_ERR_NOT_READY as i32)
+    Error::from_raw_os_error(libc::N_ERR_NOT_READY as i32)
 }
 
 pub fn statvfs(_path: impl AsRef<Path>) -> Result<FsStats> {
-    let mut s: libc::kabi_store_space = unsafe { core::mem::zeroed() };
+    let mut s = libc::n_store_usage::default();
     let r = unsafe { libc::n_store_space(&mut s) };
     if r < 0 {
         return Err(Error::from_raw_os_error((-r) as i32));
     }
     Ok(FsStats {
-        free_space: s.bytes - s.used,
+        free_space: s.total - s.used,
         available_space: s.available,
-        total_space: s.bytes,
+        total_space: s.total,
         allocation_granularity: s.block as u64,
     })
 }

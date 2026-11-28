@@ -4,7 +4,7 @@ use crate::Domain;
 
 /// socket の住所。std の [`SocketAddr`]、[`SocketAddrV4`]、[`SocketAddrV6`] から作る。
 ///
-/// Nocturne では IP の住所だけ：カーネルの網の住所は IPv4 と IPv6 の family（`struct kabi_net_endpoint`）で、ほかの
+/// Nocturne では IP の住所だけ：カーネルの網の住所は IPv4 と IPv6 の family（`struct n_net_endpoint`）で、ほかの
 /// 住所の族は無い。
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct SockAddr {

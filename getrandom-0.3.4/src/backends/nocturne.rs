@@ -8,7 +8,7 @@ pub use crate::util::{inner_u32, inner_u64};
 pub fn fill_inner(mut dest: &mut [MaybeUninit<u8>]) -> Result<(), Error> {
     while !dest.is_empty() {
         // SAFETY: n_random writes at most `dest.len()` bytes to `dest` and returns how many.
-        let res = unsafe { libc::n_random(dest.as_mut_ptr().cast(), dest.len()) };
+        let res = unsafe { libc::n_random(dest.as_mut_ptr().cast::<u8>(), dest.len()) };
         match res {
             res if res > 0 => {
                 let len = usize::try_from(res).map_err(|_| Error::UNEXPECTED)?;

@@ -6,7 +6,7 @@ use crate::{Bitness, Info, Type, Version};
 
 pub fn current_platform() -> Info {
     trace!("nocturne::current_platform is called");
-    let mut si = libc::kabi_sysinfo::default();
+    let mut si = libc::n_machine::default();
     // crate は unsafe_code を拒み、C を呼ぶ所だけで許す（macos と ios の項と同じ）。
     #[allow(unsafe_code)]
     let said = if unsafe { libc::n_machine_info(&mut si) } >= 0 { os_text(&si.os) } else { String::new() };
@@ -23,8 +23,8 @@ pub fn current_platform() -> Info {
     info
 }
 
-fn os_text(os: &[libc::c_char]) -> String {
-    let bytes: Vec<u8> = os.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
+fn os_text(os: &[u8]) -> String {
+    let bytes: Vec<u8> = os.iter().take_while(|&&c| c != 0).copied().collect();
     String::from_utf8_lossy(&bytes).into_owned()
 }
 

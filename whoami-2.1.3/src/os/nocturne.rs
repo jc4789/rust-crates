@@ -1,9 +1,8 @@
-//! Nocturne：利用者はサービス accounts の自分の記録（`KABI_ACCOUNTS_SELF`）、言語は言語の設定（`n_locale_languages`）、
-//! 機械の名は設定の機械の名（`n_machine_name`）、OS の名は `kabi_sysinfo`。
+//! Nocturne：利用者はサービス accounts の自分の記録（`n_accounts_call` の self）、言語は言語の設定（`n_locale_languages`）、
+//! 機械の名は設定の機械の名（`n_machine_name`）、OS の名は `n_machine_info` の `os`。
 
 use std::{
-    ffi::{CStr, OsString},
-    mem,
+    ffi::OsString,
     prelude::rust_2021::*,
     str::FromStr,
 };
@@ -27,34 +26,31 @@ fn failure(r: libc::n_result) -> Error {
 
 /// 呼ぶ側の利用者の名。システムの身元（利用者 0）には利用者の記録が無い。
 fn account_name() -> Result<String> {
-    let mut request: libc::kabi_accounts_request = unsafe { mem::zeroed() };
-    request.op = libc::KABI_ACCOUNTS_SELF as u32;
-    let mut reply: libc::kabi_accounts_reply = unsafe { mem::zeroed() };
+    let mut request = libc::n_accounts_request::default();
+    request.op = libc::n_accounts_op::SELF;
+    let mut reply = libc::n_accounts_reply::default();
     let r = unsafe { libc::n_accounts_call(&request, &mut reply) };
     if r < 0 {
         return Err(failure(r));
     }
-    if reply.result < 0 {
-        return Err(failure(reply.result as libc::n_result));
-    }
-    let name = reply.account.name.map(|c| c as u8);
-    text(&name)
+    text(&reply.account.name)
 }
 
 fn machine_name() -> Result<String> {
     let mut name = [0u8; 64];
-    let r = unsafe { libc::n_machine_name(name.as_mut_ptr().cast(), name.len()) };
+    let r = unsafe { libc::n_machine_name(name.as_mut_ptr(), name.len()) };
     if r < 0 {
         return Err(failure(r));
     }
-    text(&name)
+    text(&name[..(r as usize).min(name.len())])
 }
 
 impl Target for Os {
     fn lang_prefs(self) -> Result<LanguagePreferences> {
         let mut tags = [0u8; 64];
-        let n = unsafe { libc::n_locale_languages(tags.as_mut_ptr().cast(), tags.len()) };
-        let tags = text(&tags[..n.min(tags.len())])?;
+        let n = unsafe { libc::n_locale_languages(tags.as_mut_ptr(), tags.len()) };
+        let n = usize::try_from(n).unwrap_or(0).min(tags.len());
+        let tags = text(&tags[..n])?;
         Ok(LanguagePreferences {
             fallbacks: tags
                 .split(',')
@@ -83,13 +79,12 @@ impl Target for Os {
     }
 
     fn distro(self) -> Result<String> {
-        let mut info: libc::kabi_sysinfo = unsafe { mem::zeroed() };
+        let mut info = libc::n_machine::default();
         let r = unsafe { libc::n_machine_info(&mut info) };
         if r < 0 {
             return Err(failure(r));
         }
-        let os = unsafe { CStr::from_ptr(info.os.as_ptr()) };
-        text(os.to_bytes())
+        text(&info.os)
     }
 
     /// 窓の系はシステムのもの（シェルと窓の管理）で、名を持たない。

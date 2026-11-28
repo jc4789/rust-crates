@@ -23,18 +23,28 @@ fn check(r: libc::n_result) -> io::Result<u64> {
     }
 }
 
-fn channel_pair() -> io::Result<[libc::n_handle; 2]> {
-    let mut pair: [libc::n_handle; 2] = [-1, -1];
-    check(unsafe { libc::n_channel_pair(pair.as_mut_ptr()) })?;
-    Ok(pair)
+/// チャンネルの対の二つの端（ハンドルの番号）。
+fn channel_pair() -> io::Result<[i32; 2]> {
+    let mut other = libc::n_channel { handle: -1 };
+    let mut first = libc::n_channel { handle: -1 };
+    check(unsafe { libc::n_channel_pair(&mut other, &mut first) })?;
+    Ok([first.handle, other.handle])
+}
+
+fn close(h: i32) {
+    unsafe { libc::n_handle_close(libc::n_handle { handle: h }) };
+}
+
+fn channel(h: i32) -> libc::n_channel {
+    libc::n_channel { handle: h }
 }
 
 /// Nocturne にハンドルの写しは無い。new が作った対はその Client が閉じる。起動で来た対はアプリの終わりまで
 /// 開いたままにする：from_env は何度呼んでもよく、どの Client もそれを閉じない。
 #[derive(Debug)]
 pub struct Client {
-    give: libc::n_handle,
-    take: libc::n_handle,
+    give: i32,
+    take: i32,
     owned: bool,
 }
 
@@ -46,10 +56,8 @@ pub struct Acquired {
 impl Drop for Client {
     fn drop(&mut self) {
         if self.owned {
-            unsafe {
-                libc::n_handle_close(self.give);
-                libc::n_handle_close(self.take);
-            }
+            close(self.give);
+            close(self.take);
         }
     }
 }
@@ -75,12 +83,12 @@ impl Client {
             )));
         };
         let parse = |n: &str| {
-            n.parse::<libc::n_handle>()
+            n.parse::<i32>()
                 .map_err(|e| FromEnvErrorInner::CannotParse(format!("ハンドルの番号 `{n}`：{e}")))
         };
         let (give, take) = (parse(give)?, parse(take)?);
         for h in [give, take] {
-            if unsafe { libc::n_handle_kind(h) } != libc::KABI_KIND_CHANNEL as libc::n_result {
+            if unsafe { libc::n_handle_kind(libc::n_handle { handle: h }) } != libc::N_KIND_CHANNEL.0 as libc::n_result {
                 return Err(FromEnvErrorInner::CannotParse(format!(
                     "ハンドル {h} はチャンネルの端ではない"
                 )));
@@ -93,18 +101,24 @@ impl Client {
         })
     }
 
-    /// 札を一つ受ける。待たないなら、無い時は None。
-    fn receive(&self, flags: libc::c_int) -> io::Result<Option<Acquired>> {
+    /// 札を一つ受ける。無い時は None。
+    fn receive(&self) -> io::Result<Option<Acquired>> {
         let mut byte = TOKEN;
-        let mut attached: libc::n_handle = -1;
+        let mut attached = libc::n_handle { handle: -1 };
         let r = unsafe {
-            libc::n_channel_receive(self.take, (&mut byte as *mut u8).cast(), 1, flags, &mut attached)
+            libc::n_channel_receive(
+                channel(self.take),
+                &mut byte,
+                1,
+                &mut attached,
+                libc::n_channel_receive_options::DISCARD,
+            )
         };
-        if r == -(libc::KABI_ERR_NOT_READY as libc::n_result) {
+        if r == -(libc::N_ERR_NOT_READY as libc::n_result) {
             return Ok(None);
         }
-        if attached >= 0 {
-            unsafe { libc::n_handle_close(attached) };
+        if attached.handle >= 0 {
+            close(attached.handle);
         }
         let n = check(r)?;
         Ok(Some(Acquired {
@@ -113,17 +127,21 @@ impl Client {
     }
 
     pub fn acquire(&self) -> io::Result<Acquired> {
-        self.receive(libc::KABI_CHANNEL_WAIT as libc::c_int)?
-            .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "待つ受け取りが札を返さなかった"))
+        loop {
+            if let Some(acquired) = self.receive()? {
+                return Ok(acquired);
+            }
+            check(unsafe { libc::n_channel_wait(channel(self.take), libc::N_CLOCK_NEVER) })?;
+        }
     }
 
     pub fn try_acquire(&self) -> io::Result<Option<Acquired>> {
-        self.receive(0)
+        self.receive()
     }
 
     pub fn release(&self, data: Option<&Acquired>) -> io::Result<()> {
         let byte = data.map_or(TOKEN, |a| a.byte);
-        check(unsafe { libc::n_channel_send(self.give, (&byte as *const u8).cast(), 1, -1) }).map(|_| ())
+        check(unsafe { libc::n_channel_send(channel(self.give), &byte, 1, libc::n_handle { handle: -1 }) }).map(|_| ())
     }
 
     /// チャンネルは待っているメッセージの数を言わない。
@@ -146,17 +164,17 @@ impl Client {
 #[derive(Debug)]
 pub struct Helper {
     thread: JoinHandle<()>,
-    stop: libc::n_handle,
+    stop: i32,
 }
 
 const STOP_EVENT: u64 = 0;
 const TOKEN_EVENT: u64 = 1;
 
 /// 札か止めの知らせを待つ。止めなら None。
-fn wait_token(queue: libc::n_handle, client: &Client) -> io::Result<Option<Acquired>> {
+fn wait_token(queue: libc::n_events, client: &Client) -> io::Result<Option<Acquired>> {
     loop {
-        let mut event = libc::kabi_event::default();
-        check(unsafe { libc::n_events_wait(queue, &mut event, 1, libc::KABI_CLOCK_NEVER) })?;
+        let mut event = libc::n_notification { token: 0, events: libc::n_event(0), reserved: 0, time: 0 };
+        check(unsafe { libc::n_events_wait(queue, &mut event, 1, libc::N_CLOCK_NEVER) })?;
         if event.token == STOP_EVENT {
             return Ok(None);
         }
@@ -173,18 +191,18 @@ pub(crate) fn spawn_helper(
     mut f: Box<dyn FnMut(io::Result<crate::Acquired>) + Send>,
 ) -> io::Result<Helper> {
     let [stop, stopped] = channel_pair()?;
-    let queue = unsafe { libc::n_events_create() };
-    let watched = check(queue as libc::n_result).and_then(|_| {
-        check(unsafe { libc::n_events_watch(queue, stopped, libc::KABI_EVENT_RECEIVABLE, STOP_EVENT) })?;
-        check(unsafe { libc::n_events_watch(queue, client.inner.take, libc::KABI_EVENT_RECEIVABLE, TOKEN_EVENT) })
+    let mut queue = libc::n_events { handle: -1 };
+    let receivable = libc::n_event::RECEIVABLE;
+    let watched = check(unsafe { libc::n_events_create(&mut queue) }).and_then(|_| {
+        check(unsafe { libc::n_events_watch(queue, libc::n_handle { handle: stopped }, receivable, STOP_EVENT) })?;
+        let take = libc::n_handle { handle: client.inner.take };
+        check(unsafe { libc::n_events_watch(queue, take, receivable, TOKEN_EVENT) })
     });
     if let Err(e) = watched {
-        unsafe {
-            libc::n_handle_close(stop);
-            libc::n_handle_close(stopped);
-            if queue >= 0 {
-                libc::n_handle_close(queue);
-            }
+        close(stop);
+        close(stopped);
+        if queue.handle >= 0 {
+            close(queue.handle);
         }
         return Err(e);
     }
@@ -198,10 +216,8 @@ pub(crate) fn spawn_helper(
             Ok(None) => {}
             Err(e) => f(Err(e)),
         });
-        unsafe {
-            libc::n_handle_close(queue);
-            libc::n_handle_close(stopped);
-        }
+        close(queue.handle);
+        close(stopped);
     })?;
     Ok(Helper { thread, stop })
 }
@@ -211,9 +227,9 @@ impl Helper {
         // 札を待っているスレッドを止めの知らせで起こす。要求を待っているなら、もう producer_done を見て去る。
         let byte = 0u8;
         unsafe {
-            libc::n_channel_send(self.stop, (&byte as *const u8).cast(), 1, -1);
+            libc::n_channel_send(channel(self.stop), &byte, 1, libc::n_handle { handle: -1 });
         }
         drop(self.thread.join());
-        unsafe { libc::n_handle_close(self.stop) };
+        close(self.stop);
     }
 }

@@ -19,12 +19,13 @@ use crate::util::ensure_compatible_types;
 use alloc::ffi::CString;
 use alloc::format;
 use alloc::string::String;
+use alloc::vec::Vec;
 use core::ffi::{c_char, c_void, CStr};
 use core::{fmt, marker, ptr};
 
 /// 読み込んだライブラリー（プラットフォームの側。[`crate::Library`] の中身）。
 pub struct Library {
-    image: *const libc::kabi_image,
+    image: libc::n_image,
     /// 引くプロバイダー。`None` ならイメージの中を名前だけで引く。
     provider: Option<CString>,
 }
@@ -67,8 +68,9 @@ impl Library {
     pub fn for_provider(provider: impl AsSymbolName, major: u32) -> Result<Library, crate::Error> {
         provider.symbol_name(|provider| {
             let provider = unsafe { CStr::from_ptr(provider) };
-            let image = unsafe { libc::n_image_for_provider(provider.as_ptr(), major) };
-            if image.is_null() {
+            let name = provider.to_bytes();
+            let mut image = libc::n_image::default();
+            if unsafe { libc::n_image_for_provider(name.as_ptr(), name.len(), major, &mut image) } < 0 {
                 return Err(crate::Error::ImageLoad {
                     source: crate::error::NocturneError(text(format!(
                         "プロセスに、プロセスに一つのプロバイダー {} {} の提供者が無い",
@@ -89,17 +91,20 @@ impl Library {
     pub unsafe fn get<T>(&self, symbol: impl AsSymbolName) -> Result<Symbol<T>, crate::Error> {
         ensure_compatible_types::<T, *mut c_void>()?;
         symbol.symbol_name(|name| {
-            let provider = self.provider.as_deref().map_or(ptr::null(), CStr::as_ptr);
-            let pointer = unsafe { libc::n_image_symbol(self.image, provider, name) };
-            if pointer.is_null() {
-                let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
+            let provider = self.provider.as_deref().map_or(&[][..], CStr::to_bytes);
+            let wanted = unsafe { CStr::from_ptr(name) }.to_bytes();
+            let address = unsafe {
+                libc::n_image_symbol(self.image.base, provider.as_ptr(), provider.len(), wanted.as_ptr(), wanted.len())
+            };
+            if address <= 0 {
+                let name = String::from_utf8_lossy(wanted);
                 let message = match &self.provider {
                     Some(p) => format!("プロバイダー {} のエクスポート {} が無い", p.to_string_lossy(), name),
                     None => format!("エクスポート {} が無いか、二つのプロバイダーにある", name),
                 };
                 return Err(crate::Error::ImageSymbol { source: crate::error::NocturneError(text(message)) });
             }
-            Ok(Symbol { pointer, pd: marker::PhantomData })
+            Ok(Symbol { pointer: ptr::with_exposed_provenance_mut(address as usize), pd: marker::PhantomData })
         })
     }
 
@@ -111,7 +116,7 @@ impl Library {
 
 impl fmt::Debug for Library {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let base = unsafe { (*self.image).base };
+        let base = self.image.base;
         match &self.provider {
             Some(p) => f.write_fmt(format_args!("Library@{:#x} ({:?})", base, p)),
             None => f.write_fmt(format_args!("Library@{:#x}", base)),
@@ -119,31 +124,57 @@ impl fmt::Debug for Library {
     }
 }
 
-/// 読むために開いた文書 `path` を、`provider` の契約（`None` なら依存の読み込み）で読み込む。
+/// 出力の文（`out text`）を全部受ける：足りなければ要る大きさで呼び直す。
+fn out_text(fill: &mut dyn FnMut(*mut u8, usize) -> libc::n_result) -> Result<Vec<u8>, libc::n_result> {
+    let mut room = Vec::new();
+    room.resize(256, 0u8);
+    loop {
+        let n = fill(room.as_mut_ptr(), room.len());
+        if n < 0 {
+            return Err(n);
+        }
+        if n as usize <= room.len() {
+            room.truncate(n as usize);
+            return Ok(room);
+        }
+        room.resize(n as usize, 0);
+    }
+}
+
+/// 文書 `path` を読むために開き、`provider` の契約（`None` なら依存の読み込み）で読み込む。相対のパスは今のフォルダーの
+/// 中で完全にする。
 unsafe fn load(
     path: *const c_char,
     provider: Option<&CStr>,
     major: u32,
     minor: u32,
 ) -> Result<Library, crate::Error> {
-    let shown = unsafe { CStr::from_ptr(path) }.to_string_lossy();
-    let document = unsafe { libc::n_document_open(path, libc::KABI_DOCUMENT_READ as core::ffi::c_int) };
-    if document < 0 {
-        let why = result_text(document as libc::n_result);
-        return Err(crate::Error::ImageLoad {
-            source: crate::error::NocturneError(text(format!("{}：{}", shown, why))),
-        });
+    let name = unsafe { CStr::from_ptr(path) }.to_bytes();
+    let shown = String::from_utf8_lossy(name);
+    let failed = |r: libc::n_result| crate::Error::ImageLoad {
+        source: crate::error::NocturneError(text(format!("{}：{}", shown, result_text(r)))),
+    };
+    let full = out_text(&mut |p, cap| unsafe { libc::n_path_complete(name.as_ptr(), name.len(), p, cap) })
+        .map_err(failed)?;
+    let mut document = libc::n_document { handle: -1 };
+    let r = unsafe { libc::n_document_open(full.as_ptr(), full.len(), libc::n_document_access::READ, &mut document) };
+    if r < 0 {
+        return Err(failed(r));
     }
-    let mut image: *const libc::kabi_image = ptr::null();
+    let process_table = libc::n_handle { handle: -1 };
+    let mut image = libc::n_image::default();
     let r = unsafe {
         match provider {
-            Some(p) => libc::n_image_load(document, -1, p.as_ptr(), major, minor, &mut image),
-            None => libc::n_image_load_dependency(document, -1, &mut image),
+            Some(p) => {
+                let p = p.to_bytes();
+                libc::n_image_load(document, process_table, p.as_ptr(), p.len(), major, minor, &mut image)
+            }
+            None => libc::n_image_load_dependency(document, process_table, &mut image),
         }
     };
-    unsafe { libc::n_handle_close(document) };
+    unsafe { libc::n_handle_close(libc::n_handle { handle: document.handle }) };
     if r < 0 {
-        let message = if r == -(libc::KABI_ERR_WRONG_GENERATION as libc::n_result) {
+        let message = if r == -(libc::N_ERR_WRONG_GENERATION as libc::n_result) {
             let p = provider.map(CStr::to_string_lossy).unwrap_or_default();
             format!("{}：契約 {} {}.{} を提供しない", shown, p, major, minor)
         } else {
@@ -151,24 +182,25 @@ unsafe fn load(
         };
         return Err(crate::Error::ImageLoad { source: crate::error::NocturneError(text(message)) });
     }
-    Ok(Library { image, provider: provider.map(CStr::to_owned) })
+    Ok(Library { image, provider: provider.map(|p| CString::from(p)) })
 }
 
 fn result_text(r: libc::n_result) -> String {
-    unsafe { CStr::from_ptr(libc::n_result_text(r)) }.to_string_lossy().into_owned()
+    let bytes = out_text(&mut |p, cap| unsafe { libc::n_result_text(r, p, cap) }).unwrap_or_default();
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// 呼んだスレッドの最後の読み込みが失敗した理由の文：結び付けの失敗なら中核のライブラリーの文
 /// （`n_locale_link_failure`）、ほかは結果の文。
 fn link_failure(r: libc::n_result) -> String {
-    let mut f = libc::kabi_link_failure::default();
+    let mut f = libc::n_link_failure::default();
     if unsafe { libc::n_image_failure(&mut f) } < 0 {
         return result_text(r);
     }
-    let mut why = [0 as c_char; 640];
-    // 文は NUL で終わる（大きさが足りなければ切って終わる）
-    unsafe { libc::n_locale_link_failure(why.as_mut_ptr(), why.len(), &f) };
-    unsafe { CStr::from_ptr(why.as_ptr()) }.to_string_lossy().into_owned()
+    match out_text(&mut |p, cap| unsafe { libc::n_locale_link_failure(&f, p, cap) }) {
+        Ok(why) => String::from_utf8_lossy(&why).into_owned(),
+        Err(_) => result_text(r),
+    }
 }
 
 fn text(message: String) -> CString {

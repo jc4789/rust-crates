@@ -1,11 +1,11 @@
 //! Ctrl+C（Nocturne）。
 //!
-//! Nocturne にシグナルは無い。端末の Ctrl+C は、アプリの割込みチャンネル（`n_interrupts()`、
-//! `struct kabi_start` の `interrupts`）へのメッセージとして来る（docs/nocturne-native-abi.md §4）。シェルは
+//! Nocturne にシグナルは無い。端末の Ctrl+C は、アプリの割込みチャンネル（`n_interrupts`、
+//! `struct n_launch` の `interrupts`）へのメッセージとして来る（docs/nocturne-native-abi.md §4）。シェルは
 //! Ctrl+C を、引き受けている（`n_interrupts_claim()`）アプリにだけメッセージで送り、ほかは止める。
 //!
 //! 最初の `ctrl_c()` で、チャンネルを待つスレッドを起こしてから引き受けを言い、その後は返さない：
-//! ほかの OS で、一度入れた Ctrl+C の扱いがプロセスの終わりまで続くのと同じ。端末に起こされていない
+//! ほかの OS で、一度入れた Ctrl+C の扱いがプロセスの終わりまで続くのと同じ。端末に起動されていない
 //! アプリにはチャンネルが無く、Ctrl+C は来ない。
 
 use crate::signal::RxFuture;
@@ -23,8 +23,8 @@ pub(super) fn ctrl_c() -> io::Result<RxFuture> {
         return Ok(RxFuture::new(tx.subscribe()));
     }
     let (tx, rx) = watch::channel(());
-    let channel = unsafe { libc::n_interrupts() };
-    if channel >= 0 {
+    let mut channel = libc::n_channel { handle: -1 };
+    if unsafe { libc::n_interrupts(&mut channel) } >= 0 {
         let told = tx.clone();
         std::thread::Builder::new()
             .name("tokio-ctrl-c".into())
@@ -36,18 +36,25 @@ pub(super) fn ctrl_c() -> io::Result<RxFuture> {
 }
 
 /// 割込みチャンネルのメッセージ一つが Ctrl+C 一つ。チャンネルが閉じたら、もう来ない。
-fn listen(channel: libc::n_handle, told: watch::Sender<()>) {
+fn listen(channel: libc::n_channel, told: watch::Sender<()>) {
     let mut message = [0u8; 64];
     loop {
+        let mut attached = libc::n_handle { handle: -1 };
         let r = unsafe {
             libc::n_channel_receive(
                 channel,
-                message.as_mut_ptr().cast(),
+                message.as_mut_ptr(),
                 message.len(),
-                (libc::KABI_CHANNEL_WAIT | libc::KABI_CHANNEL_DISCARD) as i32,
-                std::ptr::null_mut(),
+                &mut attached,
+                libc::n_channel_receive_options::DISCARD,
             )
         };
+        if r == -(libc::N_ERR_NOT_READY as libc::n_result) {
+            if unsafe { libc::n_channel_wait(channel, libc::N_CLOCK_NEVER) } < 0 {
+                return;
+            }
+            continue;
+        }
         if r < 0 {
             return;
         }

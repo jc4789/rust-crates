@@ -1,7 +1,7 @@
 //! Nocturne の一時の文書（docs/nocturne-native-abi.md §3）。項目に UNIX の mode も読むだけの印も無く、
 //! リンクも無い。開いている文書は名を消しても、閉じるまでハンドルで読み書きできる。
 
-use std::ffi::{CString, OsStr};
+use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::nocturne::ffi::OsStrExt;
@@ -61,24 +61,19 @@ pub fn keep(_: &Path) -> io::Result<()> {
 }
 
 /// overwrite なら名にある文書を同じ保存で置き換える（`std::fs::rename`、`n_entry_replace`）。そうでなければ
-/// 名がもうあると断る（`n_entry_move`）。上書きしない移しは std の安定した口に無いので、C ライブラリーを呼ぶ。
+/// 名がもうあると断る（`n_entry_move`）。上書きしない移しは std の安定した口に無いので、中核のライブラリーを呼ぶ。
 pub fn persist(old_path: &Path, new_path: &Path, overwrite: bool) -> io::Result<()> {
     if overwrite {
         return std::fs::rename(old_path, new_path);
     }
-    let from = complete_path(old_path)?;
-    let to = complete_path(new_path)?;
-    // SAFETY: 二つとも NUL で終わる完全なパス。
-    let r = unsafe { libc::n_entry_move(from.as_ptr(), to.as_ptr()) };
+    let from = std::path::absolute(old_path)?;
+    let to = std::path::absolute(new_path)?;
+    let (from, to) = (from.as_os_str().as_bytes(), to.as_os_str().as_bytes());
+    // SAFETY: 二つとも完全なパスのバイトの列。
+    let r = unsafe { libc::n_entry_move(from.as_ptr(), from.len(), to.as_ptr(), to.len()) };
     if r < 0 {
         Err(io::Error::from_raw_os_error((-r) as i32))
     } else {
         Ok(())
     }
-}
-
-fn complete_path(path: &Path) -> io::Result<CString> {
-    let full = std::path::absolute(path)?;
-    CString::new(full.as_os_str().as_bytes())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains a nul byte"))
 }

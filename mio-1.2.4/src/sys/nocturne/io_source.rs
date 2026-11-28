@@ -4,19 +4,20 @@
 //! 持つ：書換えの順と `armed` の値を一致させるため。
 
 use std::io;
-use std::os::nocturne::io::{AsRawHandle, RawHandle};
+use std::os::nocturne::io::RawHandle;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use super::cvt;
-use super::selector::{lock, Event, Events, Inner};
+use super::selector::{
+    handle, lock, queue_of, Event, Events, Inner, APP_ENDED, CLOSED, RECEIVABLE, SAVED, SENDABLE,
+};
 use crate::{Interest, Registry, Token};
 
 /// 読む向き：取り出すものがある（メッセージ、データ、接続、アプリの終わり、保存の結果）か、相手が去った。
-const READ_BITS: u32 =
-    libc::KABI_EVENT_RECEIVABLE | libc::KABI_EVENT_APP_ENDED | libc::KABI_EVENT_SAVED | libc::KABI_EVENT_CLOSED;
+const READ_BITS: u32 = RECEIVABLE | APP_ENDED | SAVED | CLOSED;
 /// 書く向き：送れるか、相手が去った（送りは誤りをすぐ返す）。
-const WRITE_BITS: u32 = libc::KABI_EVENT_SENDABLE | libc::KABI_EVENT_CLOSED;
+const WRITE_BITS: u32 = SENDABLE | CLOSED;
 
 fn kernel_bits(interests: Interest) -> u32 {
     let mut bits = 0;
@@ -49,14 +50,14 @@ impl Inner {
         if bits == state.armed {
             return Ok(());
         }
-        let q = self.queue.as_raw_handle();
+        let q = queue_of(&self.queue);
         let r = if bits == 0 {
             unsafe { libc::n_events_unwatch(q, registration.key) }
         } else {
-            unsafe { libc::n_events_watch(q, registration.handle, bits, registration.key) }
+            unsafe { libc::n_events_watch(q, handle(registration.handle), libc::n_event(bits), registration.key) }
         };
         // 番号が閉じた：カーネルの見張りはもう無い（§6）。
-        if r == -(libc::KABI_ERR_NO_HANDLE as libc::n_result) {
+        if r == -(libc::N_ERR_NO_HANDLE as libc::n_result) {
             state.armed = 0;
             return Ok(());
         }
@@ -108,22 +109,23 @@ impl Inner {
     }
 
     /// 待ちが返した登録の事象：知らせた向きを外してから、呼ぶ側へ渡す。
-    pub(super) fn tell(&self, e: &libc::kabi_event, events: &mut Events) -> io::Result<()> {
+    pub(super) fn tell(&self, e: &libc::n_notification, events: &mut Events) -> io::Result<()> {
         // 外された登録の、同じ待ちで返った事象は捨てる。
         let Some(registration) = lock(&self.registrations).get(&e.token).cloned() else {
             return Ok(());
         };
         let mut state = lock(&registration.state);
+        let bits = e.events.0;
         let mut told = 0;
-        if e.events & READ_BITS != 0 {
+        if bits & READ_BITS != 0 {
             told |= READ_BITS;
         }
-        if e.events & WRITE_BITS != 0 {
+        if bits & WRITE_BITS != 0 {
             told |= WRITE_BITS;
         }
         let rest = state.armed & !told;
         self.arm(&registration, &mut state, rest)?;
-        events.push(Event { token: state.token, bits: e.events });
+        events.push(Event { token: state.token, bits });
         Ok(())
     }
 }

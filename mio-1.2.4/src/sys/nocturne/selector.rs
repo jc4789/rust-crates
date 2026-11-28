@@ -27,6 +27,13 @@ use crate::Token;
 
 /// `Waker` の channel のカーネルの token。
 const WAKER: u64 = 0;
+
+/// カーネルが報告する bit（中核の契約の `event`）。
+pub(super) const RECEIVABLE: u32 = libc::N_EVENT_RECEIVABLE.0;
+pub(super) const SENDABLE: u32 = libc::N_EVENT_SENDABLE.0;
+pub(super) const CLOSED: u32 = libc::N_EVENT_CLOSED.0;
+pub(super) const APP_ENDED: u32 = libc::N_EVENT_APP_ENDED.0;
+pub(super) const SAVED: u32 = libc::N_EVENT_SAVED.0;
 /// 一回の待ちが返す事象の最多（§6）。
 const BATCH: usize = 64;
 
@@ -34,11 +41,23 @@ pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// 新しい開いたハンドルの持ち主（負の結果は誤り）。
-fn owned(r: libc::n_handle) -> io::Result<OwnedHandle> {
-    let h = cvt(r.into())? as RawHandle;
+/// 呼出しが開いたハンドル `h` の持ち主（呼出しの結果 `r` が負なら誤り）。
+fn owned(r: libc::n_result, h: RawHandle) -> io::Result<OwnedHandle> {
+    cvt(r)?;
     // SAFETY: 呼出しが開いたハンドルで、ほかに持ち主は無い。
     Ok(unsafe { OwnedHandle::from_raw_handle(h) })
+}
+
+pub(super) fn handle(h: RawHandle) -> libc::n_handle {
+    libc::n_handle { handle: h }
+}
+
+pub(super) fn queue_of(queue: &OwnedHandle) -> libc::n_events {
+    libc::n_events { handle: queue.as_raw_handle() }
+}
+
+fn channel(h: &OwnedHandle) -> libc::n_channel {
+    libc::n_channel { handle: h.as_raw_handle() }
 }
 
 pub(crate) struct Selector {
@@ -63,19 +82,16 @@ pub(super) struct Inner {
 
 impl Selector {
     pub(crate) fn new() -> io::Result<Selector> {
-        let queue = owned(unsafe { libc::n_events_create() })?;
-        let mut ends = [0 as libc::n_handle; 2];
-        cvt(unsafe { libc::n_channel_pair(ends.as_mut_ptr()) })?;
+        let mut created = libc::n_events { handle: -1 };
+        let queue = owned(unsafe { libc::n_events_create(&mut created) }, created.handle)?;
+        let mut other = libc::n_channel { handle: -1 };
+        let mut first = libc::n_channel { handle: -1 };
+        cvt(unsafe { libc::n_channel_pair(&mut other, &mut first) })?;
         // SAFETY: n_channel_pair が開いた二つのハンドルで、ほかに持ち主は無い。
         let (wake_send, wake_receive) =
-            unsafe { (OwnedHandle::from_raw_handle(ends[0]), OwnedHandle::from_raw_handle(ends[1])) };
+            unsafe { (OwnedHandle::from_raw_handle(first.handle), OwnedHandle::from_raw_handle(other.handle)) };
         cvt(unsafe {
-            libc::n_events_watch(
-                queue.as_raw_handle(),
-                wake_receive.as_raw_handle(),
-                libc::KABI_EVENT_RECEIVABLE,
-                WAKER,
-            )
+            libc::n_events_watch(queue_of(&queue), handle(wake_receive.as_raw_handle()), libc::N_EVENT_RECEIVABLE, WAKER)
         })?;
         Ok(Selector {
             inner: Arc::new(Inner {
@@ -109,19 +125,23 @@ impl Selector {
     pub(crate) fn select(&self, events: &mut Events, timeout: Option<Duration>) -> io::Result<()> {
         events.clear();
         let deadline = match timeout.and_then(|t| u64::try_from(t.as_nanos()).ok()) {
-            None => libc::KABI_CLOCK_NEVER,
+            None => libc::N_CLOCK_NEVER,
             Some(ns) => unsafe { libc::n_clock_after(ns) },
         };
-        let mut got = [libc::kabi_event::default(); BATCH];
+        let empty = libc::n_notification { token: 0, events: libc::n_event(0), reserved: 0, time: 0 };
+        let mut got = [empty; BATCH];
         let max = events.capacity().clamp(1, BATCH);
-        let n = cvt(unsafe {
-            libc::n_events_wait(self.inner.queue.as_raw_handle(), got.as_mut_ptr(), max, deadline)
-        })? as usize;
+        let r = unsafe { libc::n_events_wait(queue_of(&self.inner.queue), got.as_mut_ptr(), max, deadline) };
+        // 期限までに何も無ければ timeout：事象の無い待ちの終わり。
+        if r == -(libc::N_ERR_TIMEOUT as libc::n_result) {
+            return Ok(());
+        }
+        let n = cvt(r)? as usize;
         for e in &got[..n] {
             if e.token == WAKER {
                 self.inner.take_wakes()?;
                 if let Some(token) = *lock(&self.inner.waker_token) {
-                    events.push(Event { token, bits: libc::KABI_EVENT_RECEIVABLE });
+                    events.push(Event { token, bits: RECEIVABLE });
                 }
                 continue;
             }
@@ -137,16 +157,17 @@ impl Inner {
     fn take_wakes(&self) -> io::Result<()> {
         self.wake_pending.store(false, Ordering::SeqCst);
         loop {
+            let mut attached = handle(-1);
             let r = unsafe {
                 libc::n_channel_receive(
-                    self.wake_receive.as_raw_handle(),
-                    std::ptr::null_mut(),
+                    channel(&self.wake_receive),
+                    std::ptr::NonNull::dangling().as_ptr(),
                     0,
-                    libc::KABI_CHANNEL_DISCARD as i32,
-                    std::ptr::null_mut(),
+                    &mut attached,
+                    libc::n_channel_receive_options::DISCARD,
                 )
             };
-            if r == -(libc::KABI_ERR_NOT_READY as libc::n_result) {
+            if r == -(libc::N_ERR_NOT_READY as libc::n_result) {
                 return Ok(());
             }
             cvt(r)?;
@@ -178,7 +199,7 @@ impl Waker {
             return Ok(());
         }
         let byte = [0u8];
-        let r = unsafe { libc::n_channel_send(inner.wake_send.as_raw_handle(), byte.as_ptr().cast(), 1, -1) };
+        let r = unsafe { libc::n_channel_send(channel(&inner.wake_send), byte.as_ptr(), 1, handle(-1)) };
         if r < 0 {
             inner.wake_pending.store(false, Ordering::SeqCst);
         }
@@ -192,7 +213,7 @@ impl Drop for Waker {
     }
 }
 
-/// 一つの報告：登録の `Token` と、カーネルが報告した bit（`KABI_EVENT_*`）。
+/// 一つの報告：登録の `Token` と、カーネルが報告した bit（中核の契約の `event`）。
 #[derive(Clone, Copy)]
 pub(crate) struct Event {
     pub(super) token: Token,
@@ -204,6 +225,7 @@ pub(crate) type Events = Vec<Event>;
 pub(crate) mod event {
     use std::fmt;
 
+    use super::{APP_ENDED, CLOSED, RECEIVABLE, SAVED, SENDABLE};
     use crate::sys::Event;
     use crate::Token;
 
@@ -212,25 +234,25 @@ pub(crate) mod event {
     }
 
     pub(crate) fn is_readable(event: &Event) -> bool {
-        event.bits & (libc::KABI_EVENT_RECEIVABLE | libc::KABI_EVENT_APP_ENDED | libc::KABI_EVENT_SAVED) != 0
+        event.bits & (RECEIVABLE | APP_ENDED | SAVED) != 0
     }
 
     pub(crate) fn is_writable(event: &Event) -> bool {
-        event.bits & libc::KABI_EVENT_SENDABLE != 0
+        event.bits & SENDABLE != 0
     }
 
-    /// カーネルは誤りを事象で言わない：誤りは呼出しの結果（`tcp_result` など）で返る。
+    /// カーネルは誤りを事象で言わない：誤りは呼出しの結果（`n_tcp_result` など）で返る。
     pub(crate) fn is_error(_: &Event) -> bool {
         false
     }
 
-    /// `KABI_EVENT_CLOSED`：相手が去った（channel の相手の端、終わった TCP の接続）。両方の向きが終わる。
+    /// closed：相手が去った（channel の相手の端、終わった TCP の接続）。両方の向きが終わる。
     pub(crate) fn is_read_closed(event: &Event) -> bool {
-        event.bits & libc::KABI_EVENT_CLOSED != 0
+        event.bits & CLOSED != 0
     }
 
     pub(crate) fn is_write_closed(event: &Event) -> bool {
-        event.bits & libc::KABI_EVENT_CLOSED != 0
+        event.bits & CLOSED != 0
     }
 
     pub(crate) fn is_priority(_: &Event) -> bool {
@@ -252,11 +274,11 @@ pub(crate) mod event {
         debug_detail!(
             EventsDetails(u32),
             check_flag,
-            libc::KABI_EVENT_RECEIVABLE,
-            libc::KABI_EVENT_SENDABLE,
-            libc::KABI_EVENT_CLOSED,
-            libc::KABI_EVENT_APP_ENDED,
-            libc::KABI_EVENT_SAVED,
+            super::RECEIVABLE,
+            super::SENDABLE,
+            super::CLOSED,
+            super::APP_ENDED,
+            super::SAVED,
         );
         f.debug_struct("nocturne_event")
             .field("token", &event.token)

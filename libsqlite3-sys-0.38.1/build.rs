@@ -137,8 +137,8 @@ mod build_bundled {
         }
         let mut cfg = cc::Build::new();
         if nocturne {
-            // VFS と mutex（sqlite3/nocturne.c）は sqlite3.c と一つの翻訳単位。Nocturne の像は名で引く
-            // 輸出を持たず、SQLite の拡張は入口を名で引くので、拡張の読み込みは組まない。
+            // VFS と mutex（sqlite3/nocturne.c）は sqlite3.c と一つの翻訳単位。VFS は拡張の読み込みの口（xDl*）を
+            // 持たないので、拡張の読み込みは組まない。
             cfg.file("sqlite3/nocturne.c")
                 .flag("-DSQLITE_OS_OTHER=1")
                 .flag("-DSQLITE_OMIT_LOAD_EXTENSION");

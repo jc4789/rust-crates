@@ -10,7 +10,7 @@ use std::io;
 use std::os::nocturne::io::RawHandle;
 use std::ptr::NonNull;
 
-const PAGE: usize = libc::KABI_PAGE_SIZE as usize;
+const PAGE: usize = libc::N_PAGE_BYTES as usize;
 
 pub struct MmapInner {
     /// 写した頁の頭（`mapped` が 0 なら写していない）。
@@ -22,7 +22,7 @@ pub struct MmapInner {
     len: usize,
 }
 
-/// 負の `n_result`（`-KABI_ERR_*`）を std の OS の誤り（正の `KABI_ERR_*`）にする。
+/// 負の `n_result`（`-N_ERR_*`）を std の OS の誤り（正の `N_ERR_*`）にする。
 fn check(r: libc::n_result) -> io::Result<u64> {
     if r < 0 { Err(io::Error::from_raw_os_error((-r).clamp(1, i32::MAX as i64) as i32)) } else { Ok(r as u64) }
 }
@@ -50,13 +50,12 @@ impl MmapInner {
         }
         let within = (offset % PAGE as u64) as usize;
         let mapped = pages(len.checked_add(within).ok_or_else(|| io::Error::from(io::ErrorKind::OutOfMemory))?)?;
-        let shared = unsafe { libc::n_document_map(file, offset - within as u64, mapped) };
-        check(shared.into())?;
-        let mut at = std::ptr::null_mut();
-        let r = unsafe { libc::n_shared_map(shared, mapped, libc::KABI_MEMORY_READ as i32, &mut at) };
-        unsafe { libc::n_handle_close(shared) };
-        check(r)?;
-        Ok(MmapInner { base: at.cast(), mapped, offset: within, len })
+        let mut shared = libc::n_shared { handle: -1 };
+        check(unsafe { libc::n_document_map(document(file), offset - within as u64, mapped, &mut shared) })?;
+        let r = unsafe { libc::n_shared_map(shared, mapped, libc::n_memory_access::READ) };
+        unsafe { libc::n_handle_close(libc::n_handle { handle: shared.handle }) };
+        let at = check(r)? as usize;
+        Ok(MmapInner { base: std::ptr::with_exposed_provenance_mut(at), mapped, offset: within, len })
     }
 
     /// 名の無い 0 の頁（書ける）。
@@ -65,9 +64,10 @@ impl MmapInner {
             return Ok(MmapInner::empty());
         }
         let mapped = pages(len)?;
-        let mut at = std::ptr::null_mut();
-        check(unsafe { libc::n_memory_reserve(mapped, 0, libc::KABI_MEMORY_READ_WRITE as i32, 0, &mut at) })?;
-        Ok(MmapInner { base: at.cast(), mapped, offset: 0, len })
+        let at = check(unsafe {
+            libc::n_memory_reserve(mapped, 0, libc::n_memory_access::READ_WRITE, libc::n_memory_reserve_options(0))
+        })? as usize;
+        Ok(MmapInner { base: std::ptr::with_exposed_provenance_mut(at), mapped, offset: 0, len })
     }
 
     /// 文書の [offset, offset + len) を読んだ私的な頁（書ける。終わりの先は 0）。
@@ -77,7 +77,7 @@ impl MmapInner {
         while done < len {
             let at = offset.checked_add(done as u64).ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
             let got = check(unsafe {
-                libc::n_document_read_at(file, at, inner.base.add(done).cast(), len - done)
+                libc::n_document_read_at(document(file), at, inner.base.add(done), len - done)
             })?;
             if got == 0 {
                 break;
@@ -128,15 +128,15 @@ impl MmapInner {
         Ok(())
     }
 
-    fn protect(&mut self, access: u32) -> io::Result<()> {
+    fn protect(&mut self, access: libc::n_memory_access) -> io::Result<()> {
         if self.mapped == 0 {
             return Ok(());
         }
-        check(unsafe { libc::n_memory_protect(self.base.cast(), self.mapped, access as i32) }).map(|_| ())
+        check(unsafe { libc::n_memory_protect(self.base.expose_provenance(), self.mapped, access) }).map(|_| ())
     }
 
     pub fn make_read_only(&mut self) -> io::Result<()> {
-        self.protect(libc::KABI_MEMORY_READ)
+        self.protect(libc::n_memory_access::READ)
     }
 
     /// 実行できる頁はコードの領域（`n_code_install`）だけが作る。私的な頁は実行にできない。
@@ -146,7 +146,7 @@ impl MmapInner {
 
     /// 文書の頁は読むだけの写像なので、n_memory_protect が断る。
     pub fn make_mut(&mut self) -> io::Result<()> {
-        self.protect(libc::KABI_MEMORY_READ_WRITE)
+        self.protect(libc::n_memory_access::READ_WRITE)
     }
 
     #[inline]
@@ -168,7 +168,7 @@ impl MmapInner {
 impl Drop for MmapInner {
     fn drop(&mut self) {
         if self.mapped != 0 {
-            unsafe { libc::n_memory_release(self.base.cast(), self.mapped) };
+            unsafe { libc::n_memory_release(self.base.expose_provenance(), self.mapped) };
         }
     }
 }
@@ -176,6 +176,12 @@ impl Drop for MmapInner {
 unsafe impl Sync for MmapInner {}
 unsafe impl Send for MmapInner {}
 
+fn document(file: RawHandle) -> libc::n_document {
+    libc::n_document { handle: file }
+}
+
 pub fn file_len(file: RawHandle) -> io::Result<u64> {
-    check(unsafe { libc::n_document_size(file) })
+    let mut size = 0u64;
+    check(unsafe { libc::n_document_size(document(file), &mut size) })?;
+    Ok(size)
 }
