@@ -158,40 +158,17 @@ fn result_text(r: libc::n_result) -> String {
     unsafe { CStr::from_ptr(libc::n_result_text(r)) }.to_string_lossy().into_owned()
 }
 
-/// 呼んだスレッドの最後の読み込みが失敗した理由の文。
+/// 呼んだスレッドの最後の読み込みが失敗した理由の文：結び付けの失敗なら中核のライブラリーの文
+/// （`n_locale_link_failure`）、ほかは結果の文。
 fn link_failure(r: libc::n_result) -> String {
     let mut f = libc::n_link_failure::default();
     if unsafe { libc::n_image_failure(&mut f) } < 0 {
         return result_text(r);
     }
-    let why = match f.reason {
-        libc::N_LINK_PROVIDER => String::from("要るプロバイダーが無い"),
-        libc::N_LINK_VERSION => String::from("提供者の版が要求に合わない"),
-        libc::N_LINK_SYMBOL => String::from("要るシンボルが無い"),
-        libc::N_LINK_CYCLE => String::from("プロバイダーの依存に輪がある"),
-        libc::N_LINK_SINGLE => String::from("プロセスに一つのプロバイダーの結び付けが合わない"),
-        libc::N_LINK_REPLACEMENT => String::from("置き換えの項が置き換えられるエクスポートを指さない"),
-        libc::N_LINK_ABI => String::from("nocturne.abi を要求できないイメージが要求した"),
-        libc::N_LINK_KIND => String::from("イメージの種類が読み込みに合わないか、壊れている"),
-        libc::N_LINK_CONFLICT => String::from("プログラムが提供するプロバイダーを、ほかのイメージも提供する"),
-        libc::N_LINK_RUNTIME => String::from("プロセスのランタイムを二つ目として読み込もうとした"),
-        _ => result_text(r),
-    };
-    let field = |s: &[c_char]| {
-        let bytes: alloc::vec::Vec<u8> = s.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
-        String::from_utf8_lossy(&bytes).into_owned()
-    };
-    let symbol = field(&f.symbol);
-    format!(
-        "{}（{} の要求 {} {}.{}{}{}）",
-        why,
-        field(&f.image),
-        field(&f.provider),
-        f.major,
-        f.minor,
-        if symbol.is_empty() { "" } else { " の " },
-        symbol
-    )
+    let mut why = [0 as c_char; 640];
+    // 文は NUL で終わる（大きさが足りなければ切って終わる）
+    unsafe { libc::n_locale_link_failure(why.as_mut_ptr(), why.len(), &f) };
+    unsafe { CStr::from_ptr(why.as_ptr()) }.to_string_lossy().into_owned()
 }
 
 fn text(message: String) -> CString {

@@ -74,12 +74,16 @@ pub const N_ERR_PROTOCOL: u32 = 33;
 pub const N_ERR_WRONG_GENERATION: u32 = 34;
 pub const N_ERR_SUSPENDED: u32 = 35;
 pub const N_ERR_INIT_CYCLE: u32 = 36;
-pub const N_RESULT_CODES: u32 = 37;
+pub const N_ERR_CORRUPT: u32 = 37;
+pub const N_ERR_RESTART: u32 = 38;
+pub const N_RESULT_CODES: u32 = 39;
 pub const N_IMAGE_ENTRY: u32 = 1;
 pub const N_IMAGE_PROGRAM: u32 = 2;
 pub const N_IMAGE_NEW: u32 = 4;
 pub const N_IMAGE_DEPENDENCY: u32 = 0;
 pub const N_IMAGE_IMPLEMENTATION: u32 = 1;
+pub const N_BINDING_UNDER_PROCESS: u32 = 0;
+pub const N_BINDING_UNDER_DEFAULT: u32 = 1;
 pub const N_KIND_DOCUMENT: u32 = 1;
 pub const N_KIND_FOLDER: u32 = 2;
 pub const N_KIND_CHANNEL: u32 = 3;
@@ -135,6 +139,7 @@ pub const N_CHANNEL_WAIT: u32 = 1;
 pub const N_CHANNEL_PEEK: u32 = 2;
 pub const N_CHANNEL_DISCARD: u32 = 4;
 pub const N_LAUNCH_SAME_PROGRAM: u32 = 1;
+pub const N_LAUNCH_TABLE: u32 = 2;
 pub const N_STREAM_INPUT: u32 = 1;
 pub const N_STREAM_OUTPUT: u32 = 2;
 pub const N_STREAM_LOG: u32 = 4;
@@ -1043,7 +1048,8 @@ pub const N_CAP_AUDIO_DEVICE: n_cap = 13;
 pub const N_CAP_COMPOSITOR: n_cap = 15;
 pub const N_CAP_REALTIME_SCHEDULE: n_cap = 16;
 pub const N_CAP_EXECUTE: n_cap = 17;
-pub const N_CAP_COUNT: n_cap = 18;
+pub const N_CAP_GENERATION: n_cap = 18;
+pub const N_CAP_COUNT: n_cap = 19;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_image_range {
@@ -1183,13 +1189,14 @@ pub struct n_launch {
     pub identity_grant: i32,
     pub identity: *const n_identity,
     pub pinnable: u64,
+    pub table: i32,
 }
 impl Default for n_launch {
     fn default() -> Self {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_launch>() == 88 && ::core::mem::align_of::<n_launch>() == 8);
+const _: () = ::core::assert!(::core::mem::size_of::<n_launch>() == 96 && ::core::mem::align_of::<n_launch>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_app_info {
@@ -4276,6 +4283,8 @@ unsafe extern "C" {
     pub fn n_image_load(document: n_handle, table: n_handle, provider: *const crate::c_char, major: u32, minor: u32, image: *mut *const n_image) -> n_result;
     pub fn n_image_load_dependency(document: n_handle, table: n_handle, image: *mut *const n_image) -> n_result;
     pub fn n_image_failure(out: *mut n_link_failure) -> n_result;
+    pub fn n_binding_table_create(under: u32, documents: *const n_handle, count: usize) -> n_handle;
+    pub fn n_image_users(document: n_handle, ids: *mut i64, max: usize) -> n_result;
     pub fn n_image_symbol(image: *const n_image, provider: *const crate::c_char, name: *const crate::c_char) -> *mut crate::c_void;
     pub fn n_image_for_address(address: *const crate::c_void) -> *const n_image;
     pub fn n_image_for_provider(name: *const crate::c_char, major: u32) -> *const n_image;
@@ -4716,6 +4725,7 @@ unsafe extern "C" {
     pub fn n_locale_day(out: *mut crate::c_char, cap: usize, tm: *const tm) -> usize;
     pub fn n_locale_number(out: *mut crate::c_char, cap: usize, value: crate::c_longlong) -> usize;
     pub fn n_locale_result(r: n_result) -> *const crate::c_char;
+    pub fn n_locale_link_failure(out: *mut crate::c_char, cap: usize, failure: *const n_link_failure) -> usize;
     pub fn n_locale_weekday(index: crate::c_int, abbreviated: bool) -> *const crate::c_char;
     pub fn n_locale_month(index: crate::c_int, abbreviated: bool) -> *const crate::c_char;
     pub fn call_once(flag: *mut once_flag, func: ::core::option::Option<unsafe extern "C" fn()>);
@@ -5172,6 +5182,8 @@ pub mod signatures {
     pub type n_image_load = unsafe extern "C" fn(n_handle, n_handle, *const crate::c_char, u32, u32, *mut *const n_image) -> n_result;
     pub type n_image_load_dependency = unsafe extern "C" fn(n_handle, n_handle, *mut *const n_image) -> n_result;
     pub type n_image_failure = unsafe extern "C" fn(*mut n_link_failure) -> n_result;
+    pub type n_binding_table_create = unsafe extern "C" fn(u32, *const n_handle, usize) -> n_handle;
+    pub type n_image_users = unsafe extern "C" fn(n_handle, *mut i64, usize) -> n_result;
     pub type n_image_symbol = unsafe extern "C" fn(*const n_image, *const crate::c_char, *const crate::c_char) -> *mut crate::c_void;
     pub type n_image_for_address = unsafe extern "C" fn(*const crate::c_void) -> *const n_image;
     pub type n_image_for_provider = unsafe extern "C" fn(*const crate::c_char, u32) -> *const n_image;
@@ -5612,6 +5624,7 @@ pub mod signatures {
     pub type n_locale_day = unsafe extern "C" fn(*mut crate::c_char, usize, *const tm) -> usize;
     pub type n_locale_number = unsafe extern "C" fn(*mut crate::c_char, usize, crate::c_longlong) -> usize;
     pub type n_locale_result = unsafe extern "C" fn(n_result) -> *const crate::c_char;
+    pub type n_locale_link_failure = unsafe extern "C" fn(*mut crate::c_char, usize, *const n_link_failure) -> usize;
     pub type n_locale_weekday = unsafe extern "C" fn(crate::c_int, bool) -> *const crate::c_char;
     pub type n_locale_month = unsafe extern "C" fn(crate::c_int, bool) -> *const crate::c_char;
     pub type call_once = unsafe extern "C" fn(*mut once_flag, ::core::option::Option<unsafe extern "C" fn()>);
