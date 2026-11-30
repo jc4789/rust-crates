@@ -991,6 +991,7 @@ fn relocation_generic(kind: u32) -> (RelocationKind, RelocationEncoding, u8) {
             RelocationEncoding::Generic,
             64,
         ),
+        nos::NOS_X86_64_IMAGE64 => (RelocationKind::ImageOffset, RelocationEncoding::Generic, 64),
         nos::NOS_X86_64_TLS_CALL => (RelocationKind::Unknown, RelocationEncoding::Generic, 0),
         nos::NOS_X86_64_TLS_OFFSET64 => (RelocationKind::Unknown, RelocationEncoding::Generic, 64),
         _ => (RelocationKind::Unknown, RelocationEncoding::Generic, 32),

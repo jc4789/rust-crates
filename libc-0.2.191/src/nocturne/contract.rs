@@ -3305,9 +3305,7 @@ pub struct n_image {
     /// TLS のブロックの全体。テンプレートの後ろは 0。0 は TLS なし。
     pub tls_bytes: u64,
     pub tls_align: u64,
-    /// 巻き戻しの索引（docs/nos.md の struct nos_unwind の並び）。
-    pub unwind_index: n_range,
-    /// CFI の CIE と FDE。
+    /// 巻き戻しの記録 struct nos_unwind の並び（docs/nocturne-native-abi.md の §0。中のオフセットは base から）。
     pub unwind: n_range,
     /// 静的な TLS（起動の集合）：TLS のブロックの、スレッドポインターからの差（0 以下）。ほかは 0。
     pub tls_offset: i64,
@@ -3323,8 +3321,8 @@ impl Default for n_image {
         s
     }
 }
-pub const N_IMAGE_FIRST_BYTES: u32 = 144;
-const _: () = assert!(core::mem::size_of::<n_image>() == 144);
+pub const N_IMAGE_FIRST_BYTES: u32 = 128;
+const _: () = assert!(core::mem::size_of::<n_image>() == 128);
 const _: () = assert!(core::mem::offset_of!(n_image, bytes) == 0);
 const _: () = assert!(core::mem::offset_of!(n_image, reserved) == 4);
 const _: () = assert!(core::mem::offset_of!(n_image, base) == 8);
@@ -3335,11 +3333,10 @@ const _: () = assert!(core::mem::offset_of!(n_image, fini) == 48);
 const _: () = assert!(core::mem::offset_of!(n_image, tls) == 64);
 const _: () = assert!(core::mem::offset_of!(n_image, tls_bytes) == 80);
 const _: () = assert!(core::mem::offset_of!(n_image, tls_align) == 88);
-const _: () = assert!(core::mem::offset_of!(n_image, unwind_index) == 96);
-const _: () = assert!(core::mem::offset_of!(n_image, unwind) == 112);
-const _: () = assert!(core::mem::offset_of!(n_image, tls_offset) == 128);
-const _: () = assert!(core::mem::offset_of!(n_image, tls_number) == 136);
-const _: () = assert!(core::mem::offset_of!(n_image, flags) == 140);
+const _: () = assert!(core::mem::offset_of!(n_image, unwind) == 96);
+const _: () = assert!(core::mem::offset_of!(n_image, tls_offset) == 112);
+const _: () = assert!(core::mem::offset_of!(n_image, tls_number) == 120);
+const _: () = assert!(core::mem::offset_of!(n_image, flags) == 124);
 /// 結び付けの失敗のわけ。
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -4050,7 +4047,7 @@ pub struct n_code_tables {
     pub reserved: u32,
     /// 起きると分かっている fault：命令の番地と再開先の番地の組の昇順の並び。
     pub faults: n_code_table,
-    /// DWARF の CFI（CIE と FDE の並び）。プロセスが巻き戻しに登録する。
+    /// 巻き戻しの記録 struct nos_unwind の並び（§0。オフセットは領域の先頭から）。中核のライブラリーが入れの間覚える。
     pub unwind: n_code_table,
     /// 関数の入口の番地（u64）の昇順の並び。
     pub entries: n_code_table,

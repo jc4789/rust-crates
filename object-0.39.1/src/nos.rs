@@ -101,9 +101,81 @@ pub struct Image {
     pub tls: Range,
     pub tls_bytes: U64<LE>,
     pub tls_align: U64<LE>,
-    pub unwind_index: Range,
+    /// 巻き戻しの記録 `struct nos_unwind[]`（`Unwind`）。`start` の昇順で重ならない。CONSTANT の中で 8 に揃う。
     pub unwind: Range,
 }
+
+// ---- 巻き戻しの記録（Nocturne の docs/nocturne-native-abi.md の §0「巻き戻しの表と例外」）----
+//
+// 欄はどれも 64 bit で、記録と言語の表は 8 に揃う。オフセットはイメージのベースから。
+
+/// `Unwind::frame` の bit 0：F の基準は `rbp`（0 なら `rsp`）。
+pub const NOS_UNWIND_FRAME_RBP: u64 = 0x1;
+/// `Unwind::frame` の bit 63〜3：基準に足す値（8 の倍数）。bit 2〜1 は 0。
+pub const NOS_UNWIND_FRAME_OFFSET: u64 = 0xFFFF_FFFF_FFFF_FFF8;
+/// 保たれるレジスター（`rbx`、`rbp`、`r12`〜`r15`）の数。
+pub const NOS_UNWIND_SAVED: usize = 6;
+
+/// `struct nos_unwind`（80 byte）：アドレスの範囲ごとの、一つのフレームの戻し方。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Unwind {
+    /// 範囲の先頭。
+    pub start: U64<LE>,
+    /// 範囲の長さ（byte）。0 でない。
+    pub length: U64<LE>,
+    /// フレームの上端 F の求め方（`NOS_UNWIND_FRAME_*`）。
+    pub frame: U64<LE>,
+    /// `rbx`、`rbp`、`r12`、`r13`、`r14`、`r15` の順。0 は保存していない。n（2 以上）は `[F - 8n]` に保存してある。
+    pub saved: [U64<LE>; NOS_UNWIND_SAVED],
+    /// `UnwindLanguage` の場所。0 は、片付けも捕捉も無い。
+    pub language: U64<LE>,
+}
+
+/// `struct nos_unwind_language`（56 byte）：言語の表（関数ごと）。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct UnwindLanguage {
+    /// 型を照らす関数のアドレスを持つ 8 byte の欄の場所。0 は、型を見る捕捉が無い。
+    pub handler: U64<LE>,
+    /// `UnwindSite[site_count]`。`start` の昇順で重ならない。
+    pub sites: U64<LE>,
+    pub site_count: U64<LE>,
+    /// `UnwindAction[action_count]`。
+    pub actions: U64<LE>,
+    pub action_count: U64<LE>,
+    /// `u64[type_count]`：型の情報のアドレスを持つ 8 byte の欄の場所。0 はどの型も捕まえる。
+    pub types: U64<LE>,
+    pub type_count: U64<LE>,
+}
+
+/// `struct nos_unwind_site`（32 byte）：呼び出しの命令の範囲から、着地の場所へ。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct UnwindSite {
+    pub start: U64<LE>,
+    pub length: U64<LE>,
+    /// 着地の場所。0 は着地なし（巻き戻しを続ける）。
+    pub landing: U64<LE>,
+    /// 0 は片付けだけ。n は `actions[n - 1]` から始まる鎖。
+    pub action: U64<LE>,
+}
+
+/// `struct nos_unwind_action`（16 byte）。
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct UnwindAction {
+    /// 0 は片付け。n は `types[n - 1]` の型を捕まえる。
+    pub type_: U64<LE>,
+    /// 鎖の次（n は `actions[n - 1]`）。0 は終わり。
+    pub next: U64<LE>,
+}
+
+const _: () = assert!(core::mem::size_of::<Image>() == 224);
+const _: () = assert!(core::mem::size_of::<Unwind>() == 80);
+const _: () = assert!(core::mem::size_of::<UnwindLanguage>() == 56);
+const _: () = assert!(core::mem::size_of::<UnwindSite>() == 32);
+const _: () = assert!(core::mem::size_of::<UnwindAction>() == 16);
 
 pub const NOS_REGION_CODE: u32 = 1;
 pub const NOS_REGION_CONSTANT: u32 = 2;
@@ -321,6 +393,7 @@ pub const NOS_ROLE_TLS_DATA: u32 = 5;
 pub const NOS_ROLE_TLS_ZERO: u32 = 6;
 pub const NOS_ROLE_INIT: u32 = 7;
 pub const NOS_ROLE_FINI: u32 = 8;
+/// 巻き戻しの記録 `Unwind` の並び。リンカーが集めて CONSTANT に置く。リロケーションは `NOS_X86_64_IMAGE64` だけ。
 pub const NOS_ROLE_UNWIND: u32 = 9;
 pub const NOS_ROLE_DEBUG: u32 = 10;
 pub const NOS_ROLE_DECLARATION: u32 = 11;
@@ -433,6 +506,8 @@ pub const NOS_X86_64_TLS_OFFSET64: u32 = 14;
 pub const NOS_X86_64_SECTION32: u32 = 15;
 pub const NOS_X86_64_SECTION64: u32 = 16;
 pub const NOS_X86_64_SLOT32_BRANCH: u32 = 17;
+/// S + A - B（B はイメージのベース）を 64 bit で。巻き戻しの表の場所の欄。
+pub const NOS_X86_64_IMAGE64: u32 = 18;
 
 // ---- アーカイブのスライス ----
 
@@ -517,6 +592,10 @@ unsafe_impl_pod!(
     Member,
     ArchiveSymbol,
     ProviderRecord,
+    Unwind,
+    UnwindLanguage,
+    UnwindSite,
+    UnwindAction,
 );
 
 /// `data` の先頭が .NOS のファイルなら、その種類（`NOS_KIND_*`）。

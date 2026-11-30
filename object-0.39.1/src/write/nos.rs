@@ -104,15 +104,9 @@ impl<'a> Object<'a> {
             }
             StandardSection::Common => (&[], &[], SectionKind::Common, SectionFlags::None),
             StandardSection::GnuProperty => (&[], &[], SectionKind::Note, SectionFlags::None),
-            StandardSection::EhFrame => (
-                &[],
-                &b".eh_frame"[..],
-                SectionKind::ReadOnlyData,
-                SectionFlags::Nos {
-                    role: nos::NOS_ROLE_UNWIND,
-                    flags: 0,
-                },
-            ),
+            // DWARF の CFI は .NOS に無い。巻き戻しの記録（`NOS_ROLE_UNWIND`）は `struct nos_unwind` の並びで、
+            // 親のセクションを持つので、標準のセクションとしては置かない。
+            StandardSection::EhFrame => (&[], &[], SectionKind::Unknown, SectionFlags::None),
         }
     }
 
@@ -162,6 +156,7 @@ impl<'a> Object<'a> {
             (K::GotRelative, E::X86RipRelativeMovq, 32) => nos::NOS_X86_64_SLOT32_LOAD,
             (K::SectionOffset, E::Generic, 32) => nos::NOS_X86_64_SECTION32,
             (K::SectionOffset, E::Generic, 64) => nos::NOS_X86_64_SECTION64,
+            (K::ImageOffset, E::Generic, 64) => nos::NOS_X86_64_IMAGE64,
             _ => return Err(Error(format!(".NOS に無いリロケーション {:?}", relocation))),
         };
         relocation.flags = RelocationFlags::Nos { kind: nos_kind };
