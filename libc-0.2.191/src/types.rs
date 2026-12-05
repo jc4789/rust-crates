@@ -80,7 +80,7 @@ pub(crate) const fn u16_cast_short(x: u16) -> c_short {
 pub(crate) const fn u32_cast_int(x: u32) -> c_int {
     // May not be true on 16-bit platforms, but should be everywhere this is used.
     assert!(size_of::<u32>() <= size_of::<c_int>());
-    x as i32
+    x as c_int
 }
 
 /// Used to avoid `overflowing_literals` when the value is in-range for the unsigned number but

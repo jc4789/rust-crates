@@ -1,18 +1,20 @@
 //! Nocturne OS：自前のネイティブ ABI を持つ OS。UNIX でも POSIX でもない。
 //!
-//! この項は Nocturne の中核のライブラリーが本当に持つ口だけを持つ：契約 `nocturne.core`（Nocturne の
-//! `user/runtime/contracts/nocturne.core.1`）の生の層 `contract.rs` と、ISO C と HTTP の client の宣言
-//! `bindings.rs`。どちらも `ports/rust/build.py libc` が作る（`contract.rs` は契約の生成器の Rust の生の層、`bindings.rs` は
-//! 見出しから `scripts/rustbind.py`）。宣言は定義と見出しにだけあり、ここで手で書き足さない。契約か見出しが変われば
-//! 作り直す（Nocturne の組みが CRATES_FORK_COMMIT の中身と比べ、違えば止まる）。
-
-// 契約の生の層は値の型の全部に Debug と Copy を付けない（生成器の形。libc の lint は警告だけ）。
-#[allow(missing_debug_implementations, missing_copy_implementations)]
-mod contract;
-pub use self::contract::*;
+//! この項は Nocturne の中核のライブラリー（`core.NLIB`）と ISO C のライブラリー（`c.NLIB`）が本当に持つ口だけを持つ：
+//! `bindings.rs` は見出し（`user/runtime/include/nocturne/core.h` と `user/lib/c/include`）から `scripts/rustbind.py` で
+//! 作り、各関数は提供するライブラリーごとに `#[link(name = "core")]` または `#[link(name = "c")]` で分ける。宣言は見出しに
+//! だけあり、ここで手で書き足さない。
 
 // 不完全な C の型（FILE ほか）は大きさ 0 の struct。指し示すだけで値として写さないので Copy を持たない。
-#[allow(missing_copy_implementations)]
+#[allow(
+    missing_copy_implementations,
+    missing_debug_implementations,
+    non_camel_case_types,
+    non_upper_case_globals,
+    non_snake_case,
+    dead_code,
+    unused_imports
+)]
 mod bindings;
 pub use self::bindings::*;
 
