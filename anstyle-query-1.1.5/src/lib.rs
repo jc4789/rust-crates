@@ -52,13 +52,12 @@ pub fn no_color() -> bool {
 
 /// Check `TERM` for color support
 ///
-/// Nocturne に `TERM` は無い：端末はシステムの端末の窓で、ANSI の色（SGR、256 色と直接の色）と
-/// CSI の消去を読む。
+/// Nocturne は非テレタイプ・非 ANSI である。ANSI 色制御は出さない。
 #[inline]
 pub fn term_supports_color() -> bool {
     #[cfg(target_os = "nocturne")]
     {
-        true
+        false
     }
     #[cfg(not(any(windows, target_os = "nocturne")))]
     {
@@ -120,9 +119,9 @@ pub fn term_supports_ansi_color() -> bool {
 /// [COLORTERM]: https://github.com/termstandard/colors
 #[inline]
 pub fn truecolor() -> bool {
-    // Nocturne の端末の窓は直接の色（SGR 38;2 と 48;2）を描く。
+    // Nocturne は非テレタイプ・非 ANSI である。
     if cfg!(target_os = "nocturne") {
-        return true;
+        return false;
     }
     let value = std::env::var_os("COLORTERM");
     let value = value.as_deref().unwrap_or_default();

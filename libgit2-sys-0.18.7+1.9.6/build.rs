@@ -202,10 +202,15 @@ The build is now aborting. To disable, unset the variable or use `LIBGIT2_NO_VEN
             ]);
         }
         Platform::Nocturne => {
-            // 土台の層は n_* を直に呼ぶ。待ちは網の呼出しの期限で限るので、poll と select は無い。
+            // 土台の層は n_* と http.NLIB を直に呼ぶ。
             add_c_files(&mut cfg, "libgit2/src/util/nocturne");
-            cfg.flag("-fvisibility=hidden");
-            features.extend(["GIT_THREADS_NOCTURNE", "GIT_NSEC", "GIT_NSEC_MTIM", "GIT_QSORT_C11"]);
+            if let Some(os_dir) = env::var_os("NOCTURNE_OS_DIR") {
+                let os_dir = PathBuf::from(os_dir);
+                cfg.include(os_dir.join("user/lib/http/include"));
+                cfg.include(os_dir.join("user/lib/url/include"));
+                cfg.include(os_dir.join("user/lib/net/include"));
+            }
+            features.extend(["GIT_THREADS_NOCTURNE", "GIT_NSEC", "GIT_NSEC_MTIM"]);
         }
         Platform::Unix => {
             add_c_files(&mut cfg, "libgit2/src/util/unix");
@@ -300,6 +305,10 @@ The build is now aborting. To disable, unset the variable or use `LIBGIT2_NO_VEN
     cfg.compile("git2");
 
     println!("cargo:root={}", dst.display());
+
+    if platform == Platform::Nocturne {
+        println!("cargo:rustc-link-lib=dylib=http");
+    }
 
     if platform == Platform::Windows {
         println!("cargo:rustc-link-lib=winhttp");

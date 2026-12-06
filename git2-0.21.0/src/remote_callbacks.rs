@@ -479,8 +479,8 @@ extern "C" fn push_transfer_progress_cb(
 
 extern "C" fn pack_progress_cb(
     stage: raw::git_packbuilder_stage_t,
-    current: c_uint,
-    total: c_uint,
+    current: u32,
+    total: u32,
     data: *mut c_void,
 ) -> c_int {
     panic::wrap(|| unsafe {

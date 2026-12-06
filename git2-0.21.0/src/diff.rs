@@ -445,13 +445,8 @@ impl<'a> DiffDelta<'a> {
         let flags = unsafe { (*self.raw).flags };
         let mut result = DiffFlags::empty();
 
-        #[cfg(target_env = "msvc")]
-        fn as_u32(flag: i32) -> u32 {
+        fn as_u32(flag: raw::git_diff_flag_t) -> u32 {
             flag as u32
-        }
-        #[cfg(not(target_env = "msvc"))]
-        fn as_u32(flag: u32) -> u32 {
-            flag
         }
 
         if (flags & as_u32(raw::GIT_DIFF_FLAG_BINARY)) != 0 {

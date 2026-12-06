@@ -1491,6 +1491,15 @@ impl Build {
         tool: &Tool,
         target: &TargetInfo<'_>,
     ) -> Result<bool, Error> {
+        if target.os == "nocturne" {
+            let s = flag.to_string_lossy();
+            let supported = s.starts_with("--")
+                && !s.starts_with("--target=")
+                && !s.starts_with("--sysroot=")
+                && !s.starts_with("--driver-mode=");
+            return Ok(supported);
+        }
+
         let compiler_flag = CompilerFlag {
             compiler: tool.path().into(),
             flag: flag.into(),
@@ -1619,13 +1628,18 @@ impl Build {
             (output, gnu)
         };
         let dst = self.get_out_dir()?;
+        let target = self.get_target()?;
 
-        let objects = objects_from_files(&self.files, &dst)?;
+        let mut objects = objects_from_files(&self.files, &dst)?;
+        if target.os == "nocturne" {
+            for obj in &mut objects {
+                obj.dst.set_extension("NOBJ");
+            }
+        }
 
         self.compile_objects(&objects)?;
         self.assemble(lib_name, &dst.join(gnu_lib_name), &objects)?;
 
-        let target = self.get_target()?;
         if target.abi == "pauthtest" {
             self.cargo_output.print_warning(
                 &"cc-rs should not be used with `pauthtest` target: it only builds \
@@ -1830,7 +1844,13 @@ impl Build {
     /// This will return a result instead of panicking; see `compile_intermediates()` for the complete description.
     pub fn try_compile_intermediates(&self) -> Result<Vec<PathBuf>, Error> {
         let dst = self.get_out_dir()?;
-        let objects = objects_from_files(&self.files, &dst)?;
+        let target = self.get_target()?;
+        let mut objects = objects_from_files(&self.files, &dst)?;
+        if target.os == "nocturne" {
+            for obj in &mut objects {
+                obj.dst.set_extension("NOBJ");
+            }
+        }
 
         self.compile_objects(&objects)?;
 
@@ -1865,8 +1885,34 @@ impl Build {
         let asm_ext = AsmFileExt::from_path(&obj.src);
         let is_asm = asm_ext.is_some();
         let target = self.get_target()?;
-        let msvc = target.env == "msvc";
         let compiler = self.try_get_compiler()?;
+
+        if target.os == "nocturne" {
+            let mut cmd = compiler.to_command();
+            cmd.arg("--emit=object");
+            let lang = if is_asm {
+                "assembly"
+            } else if self.cpp
+                || matches!(
+                    obj.src.extension().and_then(|e| e.to_str()),
+                    Some("cpp" | "cc" | "cxx" | "C")
+                )
+            {
+                "c++"
+            } else {
+                "c"
+            };
+            cmd.arg(format!("--language={lang}"));
+            let dst_abs = nocturne_abs_path(&obj.dst);
+            let src_abs = nocturne_abs_path(&obj.src);
+            let mut out_arg = OsString::from("--out=");
+            out_arg.push(&dst_abs);
+            cmd.arg(out_arg);
+            cmd.arg(src_abs);
+            return Ok(cmd);
+        }
+
+        let msvc = target.env == "msvc";
 
         let is_assembler_msvc = msvc && asm_ext == Some(AsmFileExt::DotAsm);
         let mut cmd = if is_assembler_msvc {
@@ -1918,8 +1964,17 @@ impl Build {
     /// This will return a result instead of panicking; see [`Self::expand()`] for
     /// the complete description.
     pub fn try_expand(&self) -> Result<Vec<u8>, Error> {
+        let target = self.get_target()?;
         let compiler = self.try_get_compiler()?;
         let mut cmd = compiler.to_command();
+        if target.os == "nocturne" {
+            cmd.arg("--emit=preprocess");
+            cmd.arg(if self.cpp { "--language=c++" } else { "--language=c" });
+            for f in &self.files {
+                cmd.arg(nocturne_abs_path(f));
+            }
+            return run_output(&mut cmd, &self.cargo_output);
+        }
         cmd.arg("-E");
 
         assert!(
@@ -1998,6 +2053,10 @@ impl Build {
     pub fn try_get_compiler(&self) -> Result<Tool, Error> {
         let opt_level = self.get_opt_level()?;
         let target = self.get_target()?;
+
+        if target.os == "nocturne" {
+            return self.build_nocturne_compiler(&target, &opt_level);
+        }
 
         let mut cmd = self.get_base_compiler()?;
 
@@ -3014,9 +3073,219 @@ impl Build {
             ));
         }
         let _ = fs::remove_file(dst);
+        let dst_abs = nocturne_abs_path(dst);
         let mut out = OsString::from("--out=");
-        out.push(dst);
-        run(cmd.arg("--kind=object").arg(out).args(inputs), &self.cargo_output)
+        out.push(&dst_abs);
+        let abs_inputs: Vec<PathBuf> = inputs.map(nocturne_abs_path).collect();
+        run(cmd.arg("--kind=object").arg(out).args(&abs_inputs), &self.cargo_output)
+    }
+
+    fn build_nocturne_compiler(
+        &self,
+        target: &TargetInfo<'_>,
+        opt_level: &str,
+    ) -> Result<Tool, Error> {
+        let mut cmd = self.get_base_compiler()?;
+        cmd.args.clear();
+        let arch = match target.arch {
+            "x86_64" => "x86-64",
+            "aarch64" => "aarch64",
+            other => other,
+        };
+        cmd.args.push(format!("--architecture={arch}").into());
+        cmd.args.push("--environment=user".into());
+        cmd.args.push("--tls-model=indexed".into());
+
+        if let Some(sdk) = env::var_os("NOCTURNE_SDK_DIR") {
+            let mut s = OsString::from("--sdk=");
+            s.push(nocturne_abs_path(Path::new(&sdk)));
+            cmd.args.push(s);
+        } else if env::var_os("NOCTURNE_OS_DIR").is_some() {
+            cmd.args.push("--sdk=none".into());
+        }
+
+        let opt = match opt_level {
+            "0" => "none",
+            "s" => "size",
+            "z" => "minsize",
+            "g" => "debug",
+            _ => "fast",
+        };
+        cmd.args.push(format!("--optimize={opt}").into());
+        cmd.args.push(
+            if self.get_debug() {
+                "--debug=lines"
+            } else {
+                "--debug=none"
+            }
+            .into(),
+        );
+        let warn = match self.warnings {
+            Some(true) => "all",
+            Some(false) | None => "none",
+        };
+        cmd.args.push(format!("--warnings={warn}").into());
+        if self.warnings_into_errors {
+            cmd.args.push("--warnings-as-errors=yes".into());
+        }
+        if self.cpp {
+            cmd.args.push("--exceptions=no".into());
+            cmd.args.push("--rtti=no".into());
+            cmd.args.push("--unwind=no".into());
+        }
+
+        let mut seen_includes: Vec<PathBuf> = Vec::new();
+        let mut push_inc = |cmd: &mut Tool, p: &Path| {
+            let abs = nocturne_abs_path(p);
+            if !seen_includes.iter().any(|x| x == &abs) {
+                seen_includes.push(abs.clone());
+                let mut a = OsString::from("--include=");
+                a.push(&abs);
+                cmd.args.push(a);
+            }
+        };
+
+        for dir in &self.include_directories {
+            push_inc(&mut cmd, dir);
+        }
+
+        let set_opt = |cmd: &mut Tool, prefix: &str, value: &str| {
+            let full = OsString::from(format!("{prefix}{value}"));
+            if let Some(slot) = cmd.args.iter_mut().find(|a| a.to_string_lossy().starts_with(prefix)) {
+                *slot = full;
+            } else {
+                cmd.args.push(full);
+            }
+        };
+
+        let mut translate_flags = |raw_flags: &[OsString], cmd: &mut Tool| {
+            let mut i = 0;
+            while i < raw_flags.len() {
+                let f = raw_flags[i].to_string_lossy();
+                if f == "-I" || f == "-isystem" || f == "-iquote" {
+                    if let Some(next) = raw_flags.get(i + 1) {
+                        push_inc(cmd, Path::new(next));
+                        i += 2;
+                        continue;
+                    }
+                } else if let Some(rest) = f.strip_prefix("-I") {
+                    if !rest.is_empty() {
+                        push_inc(cmd, Path::new(rest));
+                    }
+                } else if let Some(rest) = f.strip_prefix("-isystem") {
+                    if !rest.is_empty() {
+                        push_inc(cmd, Path::new(rest));
+                    }
+                } else if f == "-D" {
+                    if let Some(next) = raw_flags.get(i + 1) {
+                        let mut a = OsString::from("--define=");
+                        a.push(next);
+                        cmd.args.push(a);
+                        i += 2;
+                        continue;
+                    }
+                } else if let Some(rest) = f.strip_prefix("-D") {
+                    if !rest.is_empty() {
+                        cmd.args.push(format!("--define={rest}").into());
+                    }
+                } else if f == "-U" {
+                    if let Some(next) = raw_flags.get(i + 1) {
+                        let mut a = OsString::from("--undefine=");
+                        a.push(next);
+                        cmd.args.push(a);
+                        i += 2;
+                        continue;
+                    }
+                } else if let Some(rest) = f.strip_prefix("-U") {
+                    if !rest.is_empty() {
+                        cmd.args.push(format!("--undefine={rest}").into());
+                    }
+                } else if f == "-include" || f == "-imacros" || f == "-x" {
+                    i += 2;
+                    continue;
+                } else if let Some(rest) = f.strip_prefix("-O") {
+                    let mapped = match rest {
+                        "0" => Some("none"),
+                        "1" | "2" | "3" | "fast" => Some("fast"),
+                        "s" => Some("size"),
+                        "z" => Some("minsize"),
+                        "g" => Some("debug"),
+                        _ => None,
+                    };
+                    if let Some(m) = mapped {
+                        set_opt(cmd, "--optimize=", m);
+                    }
+                } else if f == "-fexceptions" {
+                    set_opt(cmd, "--exceptions=", "yes");
+                } else if f == "-fno-exceptions" {
+                    set_opt(cmd, "--exceptions=", "no");
+                } else if f == "-frtti" {
+                    set_opt(cmd, "--rtti=", "yes");
+                } else if f == "-fno-rtti" {
+                    set_opt(cmd, "--rtti=", "no");
+                } else if f == "-funwind-tables" || f == "-fasynchronous-unwind-tables" {
+                    set_opt(cmd, "--unwind=", "yes");
+                } else if f == "-fno-unwind-tables" || f == "-fno-asynchronous-unwind-tables" {
+                    set_opt(cmd, "--unwind=", "no");
+                } else if f == "-w" {
+                    set_opt(cmd, "--warnings=", "none");
+                } else if f == "-Wall" {
+                    set_opt(cmd, "--warnings=", "all");
+                } else if f == "-Wextra" {
+                    set_opt(cmd, "--warnings=", "extra");
+                } else if f == "-Werror" {
+                    set_opt(cmd, "--warnings-as-errors=", "yes");
+                } else if f.starts_with("--")
+                    && !f.starts_with("--target=")
+                    && !f.starts_with("--sysroot=")
+                    && !f.starts_with("--driver-mode=")
+                {
+                    cmd.args.push(raw_flags[i].clone());
+                }
+                i += 1;
+            }
+        };
+
+        let builder_flags: Vec<OsString> = self.flags.iter().map(|s| (**s).to_owned()).collect();
+        translate_flags(&builder_flags, &mut cmd);
+
+        for (key, value) in &self.definitions {
+            if let Some(ref value) = *value {
+                cmd.args.push(format!("--define={key}={value}").into());
+            } else {
+                cmd.args.push(format!("--define={key}").into());
+            }
+        }
+
+        if let Some(envflags) = self.envflags(if self.cpp { "CXXFLAGS" } else { "CFLAGS" })? {
+            let env_os: Vec<OsString> = envflags.into_iter().map(OsString::from).collect();
+            translate_flags(&env_os, &mut cmd);
+        }
+
+        if let Some(extra) = env::var_os("NOCTURNE_EXTRA_INCLUDES") {
+            for p in env::split_paths(&extra) {
+                if !p.as_os_str().is_empty() {
+                    push_inc(&mut cmd, &p);
+                }
+            }
+        }
+
+        if let Some(os_dir) = env::var_os("NOCTURNE_OS_DIR") {
+            let os_dir = PathBuf::from(os_dir);
+            if self.cpp {
+                push_inc(&mut cmd, &os_dir.join("ports/llvm/cxx"));
+                push_inc(&mut cmd, &os_dir.join("tools/llvm/src/libcxx/include"));
+            }
+            push_inc(&mut cmd, &os_dir.join("user/runtime/include"));
+            push_inc(&mut cmd, &os_dir.join("user/lib/c/include"));
+            push_inc(&mut cmd, &os_dir.join("common"));
+        }
+
+        for (key, val) in &self.env {
+            cmd.env.push((key.into(), val.into()));
+        }
+
+        Ok(cmd)
     }
 
     fn assemble_progressive(
@@ -3195,6 +3464,20 @@ impl Build {
     fn get_base_compiler(&self) -> Result<Tool, Error> {
         let out_dir = self.get_out_dir().ok();
         let out_dir = out_dir.as_deref();
+        let target = self.get_target()?;
+
+        if target.os == "nocturne" {
+            let env_name = if self.cpp { "CXX" } else { "CC" };
+            let default_bin = if self.cpp { "clang++" } else { "clang" };
+            let path = if let Some(c) = &self.compiler {
+                (**c).to_owned()
+            } else if let Some((tool, _wrapper, _args)) = self.env_tool(env_name) {
+                tool
+            } else {
+                PathBuf::from(default_bin)
+            };
+            return Ok(Tool::with_family(path, ToolFamily::Clang { zig_cc: false }));
+        }
 
         if let Some(c) = &self.compiler {
             return Ok(Tool::new(
@@ -3204,7 +3487,6 @@ impl Build {
                 out_dir,
             ));
         }
-        let target = self.get_target()?;
         let raw_target = self.get_raw_target()?;
 
         let msvc = if self.prefer_clang_cl_over_msvc {
@@ -3588,6 +3870,8 @@ impl Build {
                     let target = self.get_target()?;
                     if target.env == "msvc" {
                         Ok(None)
+                    } else if target.os == "nocturne" {
+                        Ok(Some(Cow::Borrowed(Path::new("cxx"))))
                     } else if target.vendor == "apple"
                         || target.os == "freebsd"
                         || target.os == "openbsd"
@@ -4811,6 +5095,16 @@ impl AsmFileExt {
             }
         }
         None
+    }
+}
+
+fn nocturne_abs_path(p: &Path) -> PathBuf {
+    if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        env::current_dir()
+            .map(|d| d.join(p))
+            .unwrap_or_else(|_| p.to_path_buf())
     }
 }
 

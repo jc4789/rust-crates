@@ -160,7 +160,7 @@ impl<'a> Indexer<'a> {
             opts.progress_cb = progress_cb;
             opts.progress_cb_payload = progress_payload_ptr as *mut c_void;
             opts.verify = verify.into();
-            opts.mode = mode;
+            opts.mode = mode as libc::c_uint;
             opts.oid_type = format.raw();
             opts.odb = odb;
             try_call!(raw::git_indexer_new(&mut out, path, &mut opts));

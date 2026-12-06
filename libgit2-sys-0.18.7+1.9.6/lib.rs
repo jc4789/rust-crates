@@ -44,7 +44,9 @@ macro_rules! git_enum {
     (pub enum $name:ident { $($variants:tt)* }) => {
         #[cfg(target_env = "msvc")]
         pub type $name = i32;
-        #[cfg(not(target_env = "msvc"))]
+        #[cfg(target_os = "nocturne")]
+        pub type $name = c_uint;
+        #[cfg(not(any(target_env = "msvc", target_os = "nocturne")))]
         pub type $name = u32;
         git_enum!(gen, $name, 0, $($variants)*);
     };
@@ -577,7 +579,7 @@ pub type git_credential_acquire_cb = Option<
 pub type git_transfer_progress_cb =
     Option<extern "C" fn(*const git_indexer_progress, *mut c_void) -> c_int>;
 pub type git_packbuilder_progress =
-    Option<extern "C" fn(git_packbuilder_stage_t, c_uint, c_uint, *mut c_void) -> c_int>;
+    Option<extern "C" fn(git_packbuilder_stage_t, u32, u32, *mut c_void) -> c_int>;
 pub type git_push_transfer_progress =
     Option<extern "C" fn(c_uint, c_uint, size_t, *mut c_void) -> c_int>;
 pub type git_transport_certificate_check_cb =
@@ -2848,7 +2850,7 @@ extern "C" {
         buffer_out: *mut c_char,
         buffer_size: size_t,
         name: *const c_char,
-        flags: u32,
+        flags: c_uint,
     ) -> c_int;
 
     // stash
@@ -2857,7 +2859,7 @@ extern "C" {
         repo: *mut git_repository,
         stasher: *const git_signature,
         message: *const c_char,
-        flags: c_uint,
+        flags: u32,
     ) -> c_int;
 
     pub fn git_stash_save_options_init(opts: *mut git_stash_save_options, version: c_uint)

@@ -56,17 +56,25 @@ mod nocturne {
     use super::IsExecutable;
 
     const MAGIC: [u8; 8] = [0x89, b'N', b'O', b'S', 0x0D, 0x0A, 0x00, 0x0A];
-    /// magic（8）、format（u32）の後の kind（u32、little endian）
-    const KIND_AT: usize = 12;
-    const NOS_KIND_PROGRAM: u32 = 3;
+    /// magic（8 byte）の直後の kind（u64、little endian、common/nos.h の struct nos_file）。
+    const KIND_AT: usize = 8;
+    const NOS_KIND_PROGRAM: u64 = 1;
 
     impl IsExecutable for Path {
         fn is_executable(&self) -> bool {
-            let mut head = [0u8; KIND_AT + 4];
+            let mut head = [0u8; KIND_AT + 8];
             std::fs::File::open(self).and_then(|mut file| file.read_exact(&mut head)).is_ok()
                 && head[..8] == MAGIC
-                && u32::from_le_bytes([head[KIND_AT], head[KIND_AT + 1], head[KIND_AT + 2], head[KIND_AT + 3]])
-                    == NOS_KIND_PROGRAM
+                && u64::from_le_bytes([
+                    head[KIND_AT],
+                    head[KIND_AT + 1],
+                    head[KIND_AT + 2],
+                    head[KIND_AT + 3],
+                    head[KIND_AT + 4],
+                    head[KIND_AT + 5],
+                    head[KIND_AT + 6],
+                    head[KIND_AT + 7],
+                ]) == NOS_KIND_PROGRAM
         }
     }
 }

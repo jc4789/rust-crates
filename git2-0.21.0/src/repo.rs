@@ -3071,7 +3071,7 @@ impl Repository {
                 self.raw(),
                 stasher.raw(),
                 message,
-                flags.bits() as c_uint
+                flags.bits()
             ));
             Ok(Binding::from_raw(&raw_oid as *const _))
         }
@@ -3216,7 +3216,7 @@ impl Repository {
                 self.raw(),
                 cherrypick_commit.raw(),
                 our_commit.raw(),
-                mainline,
+                mainline as libc::c_uint,
                 options.map(|o| o.raw())
             ));
             Ok(Binding::from_raw(ret))
@@ -3345,7 +3345,7 @@ impl Repository {
                 self.raw(),
                 revert_commit.raw(),
                 our_commit.raw(),
-                mainline,
+                mainline as libc::c_uint,
                 options.map(|o| o.raw())
             ));
             Ok(Binding::from_raw(ret))

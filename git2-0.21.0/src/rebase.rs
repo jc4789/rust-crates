@@ -40,7 +40,7 @@ impl<'cb> RebaseOptions<'cb> {
     /// libgit2 directly, but is provided for interoperability between Git
     /// tools.
     pub fn quiet(&mut self, quiet: bool) -> &mut RebaseOptions<'cb> {
-        self.raw.quiet = quiet as i32;
+        self.raw.quiet = quiet as libc::c_int;
         self
     }
 
@@ -50,7 +50,7 @@ impl<'cb> RebaseOptions<'cb> {
     /// repository to be in a rebasing state.  This will not interfere with
     /// the working directory (if there is one).
     pub fn inmemory(&mut self, inmemory: bool) -> &mut RebaseOptions<'cb> {
-        self.raw.inmemory = inmemory as i32;
+        self.raw.inmemory = inmemory as libc::c_int;
         self
     }
 

@@ -650,7 +650,7 @@ impl<'cb> Binding for FetchOptions<'cb> {
             // See https://github.com/libgit2/libgit2/pull/6806
             update_fetchhead: self.update_flags.bits() as c_uint,
             download_tags: crate::call::convert(&self.download_tags),
-            depth: self.depth,
+            depth: self.depth as libc::c_int,
             follow_redirects: self.follow_redirects.raw(),
             custom_headers: git_strarray {
                 count: self.custom_headers_ptrs.len(),

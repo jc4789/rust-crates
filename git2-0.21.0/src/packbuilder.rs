@@ -99,7 +99,7 @@ impl<'repo> PackBuilder<'repo> {
             try_call!(raw::git_packbuilder_write(
                 self.raw,
                 path,
-                mode,
+                mode as c_uint,
                 progress_cb,
                 progress_payload_ptr as *mut _
             ));
@@ -168,7 +168,7 @@ impl<'repo> PackBuilder<'repo> {
     ///
     /// Returns the number of threads to be used.
     pub fn set_threads(&mut self, threads: u32) -> u32 {
-        unsafe { raw::git_packbuilder_set_threads(self.raw, threads) }
+        unsafe { raw::git_packbuilder_set_threads(self.raw, threads as c_uint) as u32 }
     }
 
     /// Get the total number of objects the packbuilder will write out.
@@ -261,8 +261,8 @@ extern "C" fn foreach_c(buf: *const c_void, size: size_t, data: *mut c_void) -> 
 
 extern "C" fn progress_c(
     stage: raw::git_packbuilder_stage_t,
-    current: c_uint,
-    total: c_uint,
+    current: u32,
+    total: u32,
     data: *mut c_void,
 ) -> c_int {
     unsafe {

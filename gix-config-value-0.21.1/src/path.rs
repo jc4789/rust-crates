@@ -36,7 +36,7 @@ pub mod interpolate {
     /// or any other error occurred.
     /// It can be used as `home_for_user` parameter in [`Path::interpolate()`][crate::Path::interpolate()].
     /// Returns `None` on Windows, Android, and WebAssembly targets other than Emscripten.
-    #[cfg_attr(windows, allow(unused_variables))]
+    #[cfg_attr(any(windows, target_os = "nocturne"), allow(unused_variables))]
     #[cfg_attr(all(target_family = "wasm", not(target_os = "emscripten")), allow(unused_variables))]
     pub fn home_for_user(name: &str) -> Option<PathBuf> {
         #[cfg(not(any(
@@ -62,39 +62,10 @@ pub mod interpolate {
                 Some(std::ffi::OsStr::from_bytes(cstr.to_bytes()).into())
             }
         }
-        // Nocturne：利用者の台帳（サービス accounts）から名で引き、その利用者のフォルダーを返す。
-        #[cfg(target_os = "nocturne")]
-        {
-            use std::ffi::OsStr;
-            use std::os::nocturne::ffi::OsStrExt;
-            // 名とフォルダーは 0 の byte で埋めた欄。
-            fn field(bytes: &[u8]) -> &[u8] {
-                &bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len())]
-            }
-            // n_accounts_list は容量まで書いて全部の数を返す：足りなければ広げて呼び直す。
-            let mut list: Vec<libc::n_account> = Vec::new();
-            loop {
-                // SAFETY: list の容量まで記録を書き、全部の数を返す。
-                #[expect(unsafe_code)]
-                let count = unsafe { libc::n_accounts_list(list.as_mut_ptr(), list.capacity()) };
-                let count = usize::try_from(count).ok()?;
-                if count <= list.capacity() {
-                    // SAFETY: 上で count 個を書いた。
-                    #[expect(unsafe_code)]
-                    unsafe {
-                        list.set_len(count)
-                    };
-                    break;
-                }
-                list.reserve_exact(count);
-            }
-            list.iter()
-                .find(|a| field(&a.name) == name.as_bytes())
-                .map(|a| PathBuf::from(OsStr::from_bytes(field(&a.folder))))
-        }
         #[cfg(any(
             target_os = "android",
             target_os = "windows",
+            target_os = "nocturne",
             all(target_family = "wasm", not(target_os = "emscripten"))
         ))]
         {

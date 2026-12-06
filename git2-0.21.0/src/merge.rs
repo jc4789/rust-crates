@@ -104,7 +104,7 @@ impl MergeOptions {
 
     /// Similarity to consider a file renamed (default 50)
     pub fn rename_threshold(&mut self, thresh: u32) -> &mut MergeOptions {
-        self.raw.rename_threshold = thresh;
+        self.raw.rename_threshold = thresh as libc::c_uint;
         self
     }
 
@@ -476,7 +476,7 @@ impl<'a> MergeFileInput<'a> {
 
     /// Sets the mode of the file.
     pub fn mode(&mut self, mode: Option<FileMode>) -> &mut MergeFileInput<'a> {
-        self.raw.mode = mode.map_or(0, u32::from);
+        self.raw.mode = mode.map_or(0, |m| u32::from(m) as libc::c_uint);
         self
     }
 }

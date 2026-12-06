@@ -62,7 +62,7 @@ impl<'cb> CherrypickOptions<'cb> {
                 &mut cherrypick_opts,
                 raw::GIT_CHERRYPICK_OPTIONS_VERSION,
             );
-            cherrypick_opts.mainline = self.mainline;
+            cherrypick_opts.mainline = self.mainline as libc::c_uint;
             cherrypick_opts.checkout_opts = checkout_opts;
             cherrypick_opts.merge_opts = merge_opts;
 

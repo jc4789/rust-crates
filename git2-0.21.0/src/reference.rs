@@ -163,7 +163,7 @@ impl<'repo> Reference<'repo> {
                 dst.as_mut_ptr() as *mut libc::c_char,
                 dst.len() as libc::size_t,
                 refname,
-                flags.bits()
+                flags.bits() as libc::c_uint
             ));
             let s = &dst[..dst.iter().position(|&a| a == 0).unwrap()];
             Ok(str::from_utf8(s).unwrap().to_owned())

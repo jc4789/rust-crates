@@ -52,7 +52,7 @@ pub enum TreeWalkResult {
     /// Skip the current node (in pre-order mode).
     Skip = 1,
     /// Completely stop the traversal.
-    Abort = raw::GIT_EUSER,
+    Abort = raw::GIT_EUSER as i32,
 }
 
 impl Into<i32> for TreeWalkResult {
@@ -62,13 +62,8 @@ impl Into<i32> for TreeWalkResult {
 }
 
 impl Into<raw::git_treewalk_mode> for TreeWalkMode {
-    #[cfg(target_env = "msvc")]
     fn into(self) -> raw::git_treewalk_mode {
-        self as i32
-    }
-    #[cfg(not(target_env = "msvc"))]
-    fn into(self) -> raw::git_treewalk_mode {
-        self as u32
+        self as raw::git_treewalk_mode
     }
 }
 
@@ -225,7 +220,7 @@ extern "C" fn treewalk_cb<T: Into<i32>>(
         let callback = &mut payload.callback;
         callback(root, &entry).into()
     }) {
-        Some(value) => value,
+        Some(value) => value as c_int,
         None => -1,
     }
 }

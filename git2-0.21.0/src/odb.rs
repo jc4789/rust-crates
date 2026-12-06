@@ -142,7 +142,7 @@ impl<'repo> Odb<'repo> {
     /// without reading the full content.
     pub fn read_header(&self, oid: Oid) -> Result<(usize, ObjectType), Error> {
         let mut size: usize = 0;
-        let mut kind_id: i32 = ObjectType::Any.raw();
+        let mut kind_id: raw::git_object_t = ObjectType::Any.raw();
 
         unsafe {
             try_call!(raw::git_odb_read_header(
@@ -469,7 +469,7 @@ impl<'repo> OdbPackwriter<'repo> {
             if res < 0 {
                 Err(Error::last_error(res))
             } else {
-                Ok(res)
+                Ok(res as i32)
             }
         }
     }

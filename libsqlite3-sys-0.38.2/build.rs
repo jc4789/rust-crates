@@ -171,7 +171,9 @@ mod build_bundled {
                 .flag("-DSQLITE_OMIT_LOAD_EXTENSION");
         } else {
             cfg.file(format!("{lib_name}/sqlite3.c"))
-                .flag("-DSQLITE_ENABLE_LOAD_EXTENSION=1");
+                .flag("-DSQLITE_ENABLE_LOAD_EXTENSION=1")
+                .flag("-DHAVE_USLEEP=1")
+                .flag("-D_POSIX_THREAD_SAFE_FUNCTIONS"); // cross compile with MinGW
         }
         cfg.flag("-DSQLITE_CORE")
             .flag("-DSQLITE_DEFAULT_FOREIGN_KEYS=1")
@@ -188,9 +190,7 @@ mod build_bundled {
             .flag("-DSQLITE_SOUNDEX")
             .flag("-DSQLITE_THREADSAFE=1")
             .flag("-DSQLITE_USE_URI")
-            .flag("-DHAVE_USLEEP=1")
             .flag("-DHAVE_ISNAN")
-            .flag("-D_POSIX_THREAD_SAFE_FUNCTIONS") // cross compile with MinGW
             .warnings(false);
 
         if cfg!(feature = "bundled-sqlcipher") {

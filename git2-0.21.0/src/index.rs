@@ -151,7 +151,7 @@ impl Index {
     /// with version 2 may be written instead, if the extension data in
     /// version 3 is not necessary.
     pub fn version(&self) -> u32 {
-        unsafe { raw::git_index_version(self.raw) }
+        unsafe { raw::git_index_version(self.raw) as u32 }
     }
 
     /// Set index on-disk version.
@@ -161,7 +161,7 @@ impl Index {
     /// represent the index.
     pub fn set_version(&mut self, version: u32) -> Result<(), Error> {
         unsafe {
-            try_call!(raw::git_index_set_version(self.raw, version));
+            try_call!(raw::git_index_set_version(self.raw, version as libc::c_uint));
         }
         Ok(())
     }

@@ -59,7 +59,7 @@ impl<'cb> RevertOptions<'cb> {
 
             let mut revert_opts: raw::git_revert_options = mem::zeroed();
             raw::git_revert_options_init(&mut revert_opts, raw::GIT_REVERT_OPTIONS_VERSION);
-            revert_opts.mainline = self.mainline;
+            revert_opts.mainline = self.mainline as libc::c_uint;
             revert_opts.checkout_opts = checkout_opts;
             revert_opts.merge_opts = merge_opts;
 
