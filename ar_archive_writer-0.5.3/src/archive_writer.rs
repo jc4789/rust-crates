@@ -73,11 +73,7 @@ fn is_coff_archive(kind: ArchiveKind) -> bool {
 
 fn is_bsd_like(kind: ArchiveKind) -> bool {
     match kind {
-        ArchiveKind::Gnu
-        | ArchiveKind::Gnu64
-        | ArchiveKind::AixBig
-        | ArchiveKind::Coff
-        | ArchiveKind::Nos => false,
+        ArchiveKind::Gnu | ArchiveKind::Gnu64 | ArchiveKind::AixBig | ArchiveKind::Coff => false,
         ArchiveKind::Bsd | ArchiveKind::Darwin | ArchiveKind::Darwin64 => true,
     }
 }
@@ -185,7 +181,7 @@ fn use_string_table(thin: bool, name: &str) -> bool {
 fn is_64bit_kind(kind: ArchiveKind) -> bool {
     match kind {
         ArchiveKind::Gnu | ArchiveKind::Bsd | ArchiveKind::Darwin | ArchiveKind::Coff => false,
-        ArchiveKind::AixBig | ArchiveKind::Darwin64 | ArchiveKind::Gnu64 | ArchiveKind::Nos => true,
+        ArchiveKind::AixBig | ArchiveKind::Darwin64 | ArchiveKind::Gnu64 => true,
     }
 }
 
@@ -853,15 +849,6 @@ pub fn write_archive_to_stream<'a, W: Write + Seek>(
     thin: bool,
     is_ec: Option<bool>,
 ) -> io::Result<()> {
-    if kind == ArchiveKind::Nos {
-        if thin {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                ".NOS のアーカイブに thin の形は無い",
-            ));
-        }
-        return crate::nos::write_nos_archive(w, new_members);
-    }
     assert!(
         !thin || !is_bsd_like(kind),
         "Only the gnu format has a thin mode"

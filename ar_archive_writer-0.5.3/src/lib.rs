@@ -11,7 +11,6 @@ mod coff;
 mod coff_import_file;
 mod mangler;
 mod math_extras;
-mod nos;
 mod object_reader;
 
 pub use archive::ArchiveKind;

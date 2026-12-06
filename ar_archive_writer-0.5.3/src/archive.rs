@@ -15,8 +15,6 @@ pub enum ArchiveKind {
     Darwin64,
     Coff,
     AixBig,
-    /// NOS にはアーカイブ形式が無い（`nos-link --kind=object` の `.NOBJ` を使う）。書き出しはエラー。
-    Nos,
 }
 
 pub(crate) mod big_archive {
