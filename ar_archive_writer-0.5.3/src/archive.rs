@@ -15,7 +15,7 @@ pub enum ArchiveKind {
     Darwin64,
     Coff,
     AixBig,
-    /// .NOS のアーカイブ（Nocturne の `docs/nos.md` の 9 章）。
+    /// NOS にはアーカイブ形式が無い（`nos-link --kind=object` の `.NOBJ` を使う）。書き出しはエラー。
     Nos,
 }
 

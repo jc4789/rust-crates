@@ -137,7 +137,7 @@ pub enum BinaryFormat {
     Pe,
     Wasm,
     Xcoff,
-    /// Nocturne の .NOS（オブジェクト、アーカイブ、イメージ）。
+    /// Nocturne の NOS（オブジェクト、イメージ、デバッグ情報）。
     Nos,
 }
 
@@ -634,12 +634,12 @@ pub enum SectionFlags {
         /// `s_flags` field in the section header.
         s_flags: u32,
     },
-    /// .NOS のセクションの役割と旗。
+    /// NOS の塊の種類と旗。
     Nos {
-        /// セクションの `role`（`NOS_ROLE_*`）。
-        role: u32,
-        /// セクションの `flags`（`NOS_SECTION_*`）。
-        flags: u32,
+        /// 塊の `kind`（`NOS_CHUNK_*`）。
+        kind: u64,
+        /// 塊の `flags`（`NOS_CHUNK_*`）。
+        flags: u64,
     },
 }
 
@@ -739,10 +739,10 @@ pub enum RelocationFlags {
         /// `r_rsize` field in the XCOFF relocation.
         r_rsize: u8,
     },
-    /// .NOS のリロケーションの種類。
+    /// NOS の書き換えの種類。
     Nos {
-        /// リロケーションの `kind`（x86-64 は `NOS_X86_64_*`）。
-        kind: u32,
+        /// 書き換えの `kind`（`NOS_RELOC_*`）。
+        kind: u64,
     },
 }
 

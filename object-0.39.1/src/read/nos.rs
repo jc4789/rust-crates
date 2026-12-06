@@ -1,16 +1,14 @@
-//! .NOS のオブジェクトとイメージの読み（形は [`crate::nos`]、規則は Nocturne の `docs/nos.md`）。
+//! NOS（Nocturne の実行ファイル形式）のオブジェクト、イメージ、デバッグ情報の読み
+//! （形は [`crate::nos`]、規則は Nocturne の `docs/nos.md`）。
 //!
-//! オブジェクトは、セクション、シンボル、リロケーション、グループ（COMDAT）をそのまま見せる。イメージ（プログラム、
-//! ライブラリー、ドライバー、カーネル）は、リージョンをセグメントとして、マップしないツール用のデータ（`BLOBS`。rustc
-//! の proc-macro のメタデータ `.rustc` など）と DWARF の部分（`.debug_<部分>`）をセクションとして、関数名（`NAMES`）を
-//! シンボルとして、インポートとエクスポートをそのまま見せる。セクションの番号はテーブルの番号 + 1（シンボルの
-//! `section` と同じ数え方）。
-//!
-//! fat binary は、知っているアーキテクチャの最初のスライスを読む。
+//! オブジェクト（`.NOBJ`）は、塊（`CHUNKS`）をセクションとして、`SYMBOLS` をシンボルとして、`RELOCATIONS` を
+//! リロケーションとして見せる。イメージ（`.NOS`・`.NLIB`・`.NDRV`・`.NKRN`）は、領域（`REGIONS`）をセグメントとして、
+//! 添付のデータ（`ATTACHED`）をセクションとして、エクスポート（`EXPORTS`・`EXPORT_ADDRESSES`）とインポート
+//! （`LIBRARIES`・`IMPORTS`）をそのまま見せる。デバッグ情報（`.NDBG`）は `DEBUG_FUNCTIONS` をシンボルとして見せる。
+//! セクションの番号は 1 始まり。
 
 use alloc::vec::Vec;
 use core::cmp;
-use core::fmt::Debug;
 use core::marker::PhantomData;
 use core::mem;
 use core::str;
@@ -28,34 +26,12 @@ use crate::read::{
     SymbolScope, SymbolSection,
 };
 
-/// DWARF の部分のセクション名。番号は `nos::NOS_DWARF_*` - 1。
-const DWARF_SECTION_NAMES: [&str; 18] = [
-    ".debug_info",
-    ".debug_abbrev",
-    ".debug_line",
-    ".debug_line_str",
-    ".debug_str",
-    ".debug_str_offsets",
-    ".debug_addr",
-    ".debug_rnglists",
-    ".debug_loclists",
-    ".debug_aranges",
-    ".debug_names",
-    ".debug_frame",
-    ".debug_macro",
-    ".debug_ranges",
-    ".debug_loc",
-    ".debug_types",
-    ".debug_pubnames",
-    ".debug_pubtypes",
-];
-
-/// ファイルの中のテーブル：中身の位置（ファイルの先頭から）と長さと、エントリーの大きさ（byte 列は 0）。
+/// ファイルの中の表：位置、長さ、1 項の大きさ（項に分けない表は 0）。
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct NosTable {
-    pub(crate) at: u64,
-    pub(crate) bytes: u64,
-    pub(crate) stride: u64,
+struct NosTable {
+    at: u64,
+    bytes: u64,
+    stride: u64,
 }
 
 impl NosTable {
@@ -67,350 +43,371 @@ impl NosTable {
         }
     }
 
-    fn entry<'data, T: Pod, R: ReadRef<'data>>(&self, data: R, index: u64) -> Result<&'data T> {
+    /// 後ろに欄を足した構造体の項：知っている分を読み、足りない後ろの欄は 0 と読む。
+    fn entry_known<'data, T: Pod + Default, R: ReadRef<'data>>(
+        &self,
+        data: R,
+        index: u64,
+    ) -> Result<T> {
         if index >= self.count() {
-            return Err(Error(".NOS のテーブルの番号が範囲の外"));
-        }
-        data.read_at::<T>(self.at + index * self.stride)
-            .read_error(".NOS のテーブルのエントリーが読めない")
-    }
-
-    /// 後ろに欄を足した構造体のエントリー：知る分を読み、要素の大きさに足りない後ろの欄は 0（拡張の規則）。
-    fn entry_known<'data, T: Pod + Default, R: ReadRef<'data>>(&self, data: R, index: u64) -> Result<T> {
-        if index >= self.count() {
-            return Err(Error(".NOS のテーブルの番号が範囲の外"));
+            return Err(Error("NOS の表の番号が範囲の外"));
         }
         let take = cmp::min(self.stride, mem::size_of::<T>() as u64);
         let bytes = data
             .read_bytes_at(self.at + index * self.stride, take)
-            .read_error(".NOS のテーブルのエントリーが読めない")?;
+            .read_error("NOS の表の項が読めない")?;
         let mut out = T::default();
         crate::pod::bytes_of_mut(&mut out)[..take as usize].copy_from_slice(bytes);
         Ok(out)
     }
 
-    /// byte 列のテーブルの、offset から NUL までの名前。
-    fn string<'data, R: ReadRef<'data>>(&self, data: R, offset: u32) -> Result<&'data [u8]> {
-        let offset = u64::from(offset);
-        if offset >= self.bytes {
-            return Err(Error(".NOS の文字列の位置がテーブルの外"));
+    /// `STRINGS` の中の `(offset, bytes)` の文字列（終わりの 0 に頼らない）。
+    fn string<'data, R: ReadRef<'data>>(
+        &self,
+        data: R,
+        offset: u64,
+        bytes: u64,
+    ) -> Result<&'data [u8]> {
+        if bytes == 0 {
+            if offset != 0 {
+                return Err(Error("NOS の空の文字列の位置が 0 でない"));
+            }
+            return Ok(&[]);
         }
-        data.read_bytes_at_until(self.at + offset..self.at + self.bytes, 0)
-            .read_error(".NOS の文字列が NUL で終わらない")
-    }
-}
-
-/// 選んだスライス。
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct NosSlice {
-    pub(crate) kind: u32,
-    pub(crate) offset: u64,
-    pub(crate) bytes: u64,
-    pub(crate) head: u64,
-}
-
-/// コンテナのヘッダーを確かめ、知っているアーキテクチャの最初のスライスを返す。
-pub(crate) fn parse_slice<'data, R: ReadRef<'data>>(data: R) -> Result<NosSlice> {
-    let header = data
-        .read_at::<nos::FileHeader>(0)
-        .read_error(".NOS のファイルのヘッダーが読めない")?;
-    if header.magic != nos::NOS_MAGIC || header.format.get(LE) != nos::NOS_FORMAT {
-        return Err(Error(".NOS の magic か format が違う"));
-    }
-    if (header.head_bytes.get(LE) as usize) < mem::size_of::<nos::FileHeader>()
-        || (header.slice_bytes.get(LE) as usize) < mem::size_of::<nos::Slice>()
-    {
-        return Err(Error(
-            ".NOS のファイルのヘッダーかスライスの大きさが足りない",
-        ));
-    }
-    let length = data.len().read_error(".NOS のファイルの長さが分からない")?;
-    for i in 0..u64::from(header.slice_count.get(LE)) {
-        let at = header.slices.get(LE) + i * u64::from(header.slice_bytes.get(LE));
-        let slice = data
-            .read_at::<nos::Slice>(at)
-            .read_error(".NOS のスライスの記述が読めない")?;
-        if slice.machine.get(LE) != nos::NOS_MACHINE_X86_64 {
-            continue;
+        if offset.checked_add(bytes).map_or(true, |end| end > self.bytes) {
+            return Err(Error("NOS の文字列が STRINGS の外"));
         }
-        let (offset, bytes, head) = (
-            slice.offset.get(LE),
-            slice.bytes.get(LE),
-            slice.head.get(LE),
-        );
-        if offset.checked_add(bytes).map_or(true, |end| end > length) || head >= bytes {
-            return Err(Error(".NOS のスライスがファイルの外"));
-        }
-        return Ok(NosSlice {
-            kind: header.kind.get(LE),
-            offset,
-            bytes,
-            head,
-        });
+        data.read_bytes_at(self.at + offset, bytes)
+            .read_error("NOS の文字列が読めない")
     }
-    Err(Error("知っているアーキテクチャの .NOS のスライスが無い"))
 }
 
-/// スライスのテーブルの一覧を読み、種類ごとに visit を呼ぶ。visit は知っている種類なら true を返す。知らない
-/// CRITICAL のテーブルはエラー。
-pub(crate) fn read_tables<'data, R: ReadRef<'data>>(
-    data: R,
-    slice: &NosSlice,
-    list: u64,
-    count: u32,
-    stride: u32,
-    mut visit: impl FnMut(u32, u32, NosTable) -> Result<bool>,
-) -> Result<()> {
-    if count != 0 && (stride as usize) < mem::size_of::<nos::Table>() {
-        return Err(Error(".NOS のテーブルの一覧が読めない"));
-    }
-    for i in 0..u64::from(count) {
-        let t = data
-            .read_at::<nos::Table>(slice.offset + list + i * u64::from(stride))
-            .read_error(".NOS のテーブルの一覧が読めない")?;
-        let (offset, bytes, stride) = (
-            t.offset.get(LE),
-            t.bytes.get(LE),
-            u64::from(t.entry_bytes.get(LE)),
-        );
-        if offset % 8 != 0
-            || offset
-                .checked_add(bytes)
-                .map_or(true, |end| end > slice.bytes)
-            || (stride != 0 && bytes % stride != 0)
-        {
-            return Err(Error(".NOS のテーブルがスライスの外"));
-        }
-        let table = NosTable {
-            at: slice.offset + offset,
-            bytes,
-            stride,
-        };
-        let flags = t.flags.get(LE);
-        if !visit(t.kind.get(LE), flags, table)? && flags & nos::NOS_TABLE_CRITICAL != 0 {
-            return Err(Error("知らない CRITICAL の .NOS のテーブル"));
-        }
-    }
-    Ok(())
+fn known_table_min_entry(kind: u64) -> Option<u64> {
+    Some(match kind {
+        nos::NOS_TABLE_STRINGS | nos::NOS_TABLE_SHAPES | nos::NOS_TABLE_ADDRESS_MAP => 0,
+        nos::NOS_TABLE_NAMES => mem::size_of::<nos::Name>() as u64,
+        nos::NOS_TABLE_ARCHITECTURES => mem::size_of::<nos::Architecture>() as u64,
+        nos::NOS_TABLE_REGIONS => mem::size_of::<nos::Region>() as u64,
+        nos::NOS_TABLE_LIBRARIES => mem::size_of::<nos::Library>() as u64,
+        nos::NOS_TABLE_IMPORTS => mem::size_of::<nos::Import>() as u64,
+        nos::NOS_TABLE_EXPORTS => mem::size_of::<nos::Export>() as u64,
+        nos::NOS_TABLE_EXPORT_ADDRESSES => mem::size_of::<nos::ExportAddress>() as u64,
+        nos::NOS_TABLE_FORWARDS => mem::size_of::<nos::Forward>() as u64,
+        nos::NOS_TABLE_PATHS => mem::size_of::<nos::Path>() as u64,
+        nos::NOS_TABLE_CHOICES => mem::size_of::<nos::Choice>() as u64,
+        nos::NOS_TABLE_THREAD => mem::size_of::<nos::Thread>() as u64,
+        nos::NOS_TABLE_CONSTRUCTORS
+        | nos::NOS_TABLE_THREAD_CONSTRUCTORS
+        | nos::NOS_TABLE_DESTRUCTORS
+        | nos::NOS_TABLE_THREAD_DESTRUCTORS => mem::size_of::<u64>() as u64,
+        nos::NOS_TABLE_LANGUAGES => mem::size_of::<nos::Language>() as u64,
+        nos::NOS_TABLE_UNWIND => mem::size_of::<nos::Unwind>() as u64,
+        nos::NOS_TABLE_UNWIND_DESCS => mem::size_of::<nos::UnwindFrame>() as u64,
+        nos::NOS_TABLE_ATTACHED => mem::size_of::<nos::Attached>() as u64,
+        nos::NOS_TABLE_DEBUG_ID => mem::size_of::<nos::DebugId>() as u64,
+        nos::NOS_TABLE_PROVENANCE => mem::size_of::<nos::Provenance>() as u64,
+        nos::NOS_TABLE_DRIVER => mem::size_of::<nos::Driver>() as u64,
+        nos::NOS_TABLE_DRIVER_RULES => mem::size_of::<nos::DriverTerm>() as u64,
+        nos::NOS_TABLE_KERNEL => mem::size_of::<nos::Kernel>() as u64,
+        nos::NOS_TABLE_CHUNKS => mem::size_of::<nos::Chunk>() as u64,
+        nos::NOS_TABLE_SYMBOLS => mem::size_of::<nos::Symbol>() as u64,
+        nos::NOS_TABLE_RELOCATIONS => mem::size_of::<nos::Relocation>() as u64,
+        nos::NOS_TABLE_OBJECT_IMPORTS => mem::size_of::<nos::ObjImport>() as u64,
+        nos::NOS_TABLE_OBJECT_PATHS => mem::size_of::<nos::ObjPath>() as u64,
+        nos::NOS_TABLE_DEBUG_LINES => mem::size_of::<nos::DebugLine>() as u64,
+        nos::NOS_TABLE_DEBUG_FUNCTIONS => mem::size_of::<nos::DebugFunction>() as u64,
+        nos::NOS_TABLE_DEBUG_INLINES => mem::size_of::<nos::DebugInline>() as u64,
+        nos::NOS_TABLE_OBJECT_DEBUG_LINES => mem::size_of::<nos::ObjDebugLine>() as u64,
+        nos::NOS_TABLE_OBJECT_DEBUG_FUNCTIONS => mem::size_of::<nos::ObjDebugFunction>() as u64,
+        _ => return None,
+    })
 }
 
-/// エントリーが T 以上の大きさのテーブルか。
-pub(crate) fn entries_of<T: Pod>(table: NosTable) -> Result<NosTable> {
-    if (table.stride as usize) < mem::size_of::<T>() {
-        return Err(Error(".NOS のテーブルのエントリーが小さすぎる"));
-    }
-    Ok(table)
+fn is_image_kind(kind: u64) -> bool {
+    matches!(
+        kind,
+        nos::NOS_KIND_PROGRAM
+            | nos::NOS_KIND_LIBRARY
+            | nos::NOS_KIND_DRIVER
+            | nos::NOS_KIND_KERNEL
+    )
 }
 
-/// 後ろに欄を足した構造体のテーブル：要素は最初の大きさ（`nos::NOS_MIN_*`）以上。読むのは `entry_known`。
-pub(crate) fn entries_at_least(table: NosTable, min: u64) -> Result<NosTable> {
-    if table.stride < min {
-        return Err(Error(".NOS のテーブルのエントリーが小さすぎる"));
-    }
-    Ok(table)
-}
-
-/// byte 列のテーブルか。
-pub(crate) fn bytes_of(table: NosTable) -> Result<NosTable> {
-    if table.stride != 0 {
-        return Err(Error(".NOS の byte 列のテーブルがエントリーの大きさを持つ"));
-    }
-    Ok(table)
-}
-
-/// .NOS のオブジェクトかイメージ。
+/// NOS のオブジェクト、イメージ、またはデバッグ情報。
 #[derive(Debug)]
 pub struct NosFile<'data, R: ReadRef<'data> = &'data [u8]> {
     data: R,
-    slice: NosSlice,
-    image: Option<&'data nos::Image>,
+    head: nos::Head,
+    arch_index: u64,
+    arch: nos::Architecture,
+    architecture: Architecture,
     strings: NosTable,
-    sections: NosTable,
-    symbols: NosTable,
-    relocations: NosTable,
-    groups: NosTable,
     regions: NosTable,
-    requires: NosTable,
-    provides: NosTable,
+    libraries: NosTable,
     imports: NosTable,
     exports: NosTable,
-    names: NosTable,
-    name_strings: NosTable,
-    blobs: NosTable,
-    blob_data: NosTable,
-    dwarf: Vec<(u32, NosTable)>,
+    export_addresses: NosTable,
+    attached: NosTable,
+    chunks: NosTable,
+    symbols: NosTable,
+    relocations: NosTable,
+    debug_functions: NosTable,
+    debug_lines: NosTable,
+    object_debug_functions: NosTable,
+    object_debug_lines: NosTable,
     marker: PhantomData<&'data ()>,
 }
 
 impl<'data, R: ReadRef<'data>> NosFile<'data, R> {
-    /// オブジェクトかイメージのファイルを読む。アーカイブは [`crate::read::archive::ArchiveFile`]。
+    /// NOS ファイル（`.NOS`・`.NLIB`・`.NDRV`・`.NKRN`・`.NOBJ`・`.NDBG`）を読む。
     pub fn parse(data: R) -> Result<Self> {
-        let slice = parse_slice(data)?;
+        let length = data.len().read_error("NOS ファイルの長さが分からない")?;
+        let head = *data
+            .read_at::<nos::Head>(0)
+            .read_error("NOS の頭が読めない")?;
+        if head.magic != nos::NOS_MAGIC {
+            return Err(Error("NOS の magic が違う"));
+        }
+        let kind = head.kind.get(LE);
+        if !(nos::NOS_KIND_PROGRAM..=nos::NOS_KIND_DEBUG).contains(&kind) {
+            return Err(Error("知らない NOS ファイルの種類"));
+        }
+        let head_bytes = head.head_bytes.get(LE);
+        if head_bytes < mem::size_of::<nos::Head>() as u64
+            || head_bytes % 8 != 0
+            || head_bytes > length
+        {
+            return Err(Error("NOS の頭の大きさが正しくない"));
+        }
+        let tables_at = head.tables.get(LE);
+        let table_count = head.table_count.get(LE);
+        let table_bytes = head.table_bytes.get(LE);
+        let list_bytes = table_count
+            .checked_mul(table_bytes)
+            .ok_or(Error("NOS の表の一覧の大きさが溢れる"))?;
+        if tables_at % 8 != 0
+            || tables_at < head_bytes
+            || table_bytes < mem::size_of::<nos::Table>() as u64
+            || table_bytes % 8 != 0
+            || tables_at
+                .checked_add(list_bytes)
+                .map_or(true, |end| end > length)
+        {
+            return Err(Error("NOS の表の一覧が正しくない"));
+        }
+        let table_list = NosTable {
+            at: tables_at,
+            bytes: list_bytes,
+            stride: table_bytes,
+        };
+
+        // 並び（(kind, architecture) 昇順）と基本範囲を確かめ、STRINGS と ARCHITECTURES を先に取る。
+        let mut strings = NosTable::default();
+        let mut architectures = NosTable::default();
+        let mut has_architectures = false;
+        let mut has_regions = false;
+        let mut has_debug_id = false;
+        let mut prev: Option<(u64, u64)> = None;
+        for i in 0..table_count {
+            let t = table_list.entry_known::<nos::Table, _>(data, i)?;
+            let t_kind = t.kind.get(LE);
+            let t_arch = t.architecture.get(LE);
+            let t_offset = t.offset.get(LE);
+            let t_bytes = t.bytes.get(LE);
+            let t_stride = t.entry_bytes.get(LE);
+            let t_flags = t.flags.get(LE);
+            if t_flags & !nos::NOS_TABLE_REQUIRED != 0 {
+                return Err(Error("知らない NOS の表の旗"));
+            }
+            if let Some((pk, pa)) = prev {
+                if t_kind < pk
+                    || (t_kind == pk && (t_arch <= pa || t_arch == nos::NOS_NO_INDEX))
+                {
+                    return Err(Error("NOS の表の一覧が昇順でないか重複している"));
+                }
+            }
+            prev = Some((t_kind, t_arch));
+            if t_offset % 8 != 0 || t_stride % 8 != 0 {
+                return Err(Error("NOS の表の位置か 1 項の大きさが 8 の倍数でない"));
+            }
+            let in_range = if t_bytes == 0 {
+                t_offset == 0
+            } else {
+                t_offset
+                    .checked_add(t_bytes)
+                    .map_or(false, |end| end <= length)
+            };
+            if !in_range {
+                return Err(Error("NOS の表がファイルの外"));
+            }
+            match known_table_min_entry(t_kind) {
+                None => {
+                    if t_flags & nos::NOS_TABLE_REQUIRED != 0 {
+                        return Err(Error("知らない REQUIRED の NOS の表"));
+                    }
+                    continue;
+                }
+                Some(0) => {
+                    if t_stride != 0 {
+                        return Err(Error("NOS の byte 列の表が 1 項の大きさを持つ"));
+                    }
+                    if t_kind == nos::NOS_TABLE_SHAPES && t_bytes % 8 != 0 {
+                        return Err(Error("NOS の SHAPES の大きさが 8 の倍数でない"));
+                    }
+                }
+                Some(min_entry) => {
+                    if t_stride < min_entry {
+                        return Err(Error("NOS の表の 1 項の大きさが足りない"));
+                    }
+                    if t_kind == nos::NOS_TABLE_PROVENANCE {
+                        if t_bytes < t_stride {
+                            return Err(Error("NOS の PROVENANCE が小さすぎる"));
+                        }
+                    } else if t_bytes % t_stride != 0 {
+                        return Err(Error("NOS の表の大きさが 1 項の大きさの倍数でない"));
+                    }
+                }
+            }
+            let tab = NosTable {
+                at: t_offset,
+                bytes: t_bytes,
+                stride: t_stride,
+            };
+            match t_kind {
+                nos::NOS_TABLE_STRINGS if t_arch == nos::NOS_NO_INDEX => strings = tab,
+                nos::NOS_TABLE_ARCHITECTURES if t_arch == nos::NOS_NO_INDEX => {
+                    architectures = tab;
+                    has_architectures = true;
+                }
+                nos::NOS_TABLE_REGIONS if t_arch == nos::NOS_NO_INDEX => has_regions = true,
+                nos::NOS_TABLE_DEBUG_ID if t_arch == nos::NOS_NO_INDEX => has_debug_id = true,
+                _ => {}
+            }
+        }
+
+        if !has_architectures || architectures.count() == 0 {
+            return Err(Error("NOS の ARCHITECTURES が無い"));
+        }
+        if kind == nos::NOS_KIND_OBJECT && architectures.count() != 1 {
+            return Err(Error("NOS のオブジェクトが複数のアーキテクチャーを持つ"));
+        }
+        if is_image_kind(kind) && !has_regions {
+            return Err(Error("NOS のイメージに REGIONS が無い"));
+        }
+        if kind == nos::NOS_KIND_DEBUG && !has_debug_id {
+            return Err(Error("NOS の .NDBG に DEBUG_ID が無い"));
+        }
+
+        // 知っているアーキテクチャーを優先して選び、無ければ先頭を選ぶ。
+        let mut chosen_index = 0u64;
+        let mut chosen_entry = architectures.entry_known::<nos::Architecture, _>(data, 0)?;
+        let mut chosen_arch = Architecture::Unknown;
+        for i in 0..architectures.count() {
+            let entry = architectures.entry_known::<nos::Architecture, _>(data, i)?;
+            let name = strings.string(data, entry.name.get(LE), entry.name_bytes.get(LE))?;
+            let arch = nos::architecture_from_name(name);
+            if i == 0 {
+                chosen_index = 0;
+                chosen_entry = entry;
+                chosen_arch = arch;
+            }
+            if arch != Architecture::Unknown {
+                chosen_index = i;
+                chosen_entry = entry;
+                chosen_arch = arch;
+                break;
+            }
+        }
+
         let mut file = NosFile {
             data,
-            slice,
-            image: None,
-            strings: NosTable::default(),
-            sections: NosTable::default(),
-            symbols: NosTable::default(),
-            relocations: NosTable::default(),
-            groups: NosTable::default(),
+            head,
+            arch_index: chosen_index,
+            arch: chosen_entry,
+            architecture: chosen_arch,
+            strings,
             regions: NosTable::default(),
-            requires: NosTable::default(),
-            provides: NosTable::default(),
+            libraries: NosTable::default(),
             imports: NosTable::default(),
             exports: NosTable::default(),
-            names: NosTable::default(),
-            name_strings: NosTable::default(),
-            blobs: NosTable::default(),
-            blob_data: NosTable::default(),
-            dwarf: Vec::new(),
+            export_addresses: NosTable::default(),
+            attached: NosTable::default(),
+            chunks: NosTable::default(),
+            symbols: NosTable::default(),
+            relocations: NosTable::default(),
+            debug_functions: NosTable::default(),
+            debug_lines: NosTable::default(),
+            object_debug_functions: NosTable::default(),
+            object_debug_lines: NosTable::default(),
             marker: PhantomData,
         };
-        match slice.kind {
-            nos::NOS_KIND_OBJECT => file.parse_object()?,
-            nos::NOS_KIND_PROGRAM
-            | nos::NOS_KIND_LIBRARY
-            | nos::NOS_KIND_DRIVER
-            | nos::NOS_KIND_KERNEL => file.parse_image()?,
-            _ => return Err(Error(".NOS のオブジェクトでもイメージでもない")),
+
+        for i in 0..table_count {
+            let t = table_list.entry_known::<nos::Table, _>(data, i)?;
+            let t_kind = t.kind.get(LE);
+            let t_arch = t.architecture.get(LE);
+            if t_arch != nos::NOS_NO_INDEX {
+                if kind == nos::NOS_KIND_OBJECT {
+                    return Err(Error("NOS のオブジェクトにアーキテクチャー別の表がある"));
+                }
+                if t_arch >= architectures.count() {
+                    return Err(Error("NOS の表の architecture が範囲の外"));
+                }
+                if t_arch != chosen_index {
+                    continue;
+                }
+            }
+            let tab = NosTable {
+                at: t.offset.get(LE),
+                bytes: t.bytes.get(LE),
+                stride: t.entry_bytes.get(LE),
+            };
+            match t_kind {
+                nos::NOS_TABLE_REGIONS => file.regions = tab,
+                nos::NOS_TABLE_LIBRARIES => file.libraries = tab,
+                nos::NOS_TABLE_IMPORTS => file.imports = tab,
+                nos::NOS_TABLE_EXPORTS => file.exports = tab,
+                nos::NOS_TABLE_EXPORT_ADDRESSES => file.export_addresses = tab,
+                nos::NOS_TABLE_ATTACHED => file.attached = tab,
+                nos::NOS_TABLE_CHUNKS => file.chunks = tab,
+                nos::NOS_TABLE_SYMBOLS => file.symbols = tab,
+                nos::NOS_TABLE_RELOCATIONS => file.relocations = tab,
+                nos::NOS_TABLE_DEBUG_FUNCTIONS => file.debug_functions = tab,
+                nos::NOS_TABLE_DEBUG_LINES => file.debug_lines = tab,
+                nos::NOS_TABLE_OBJECT_DEBUG_FUNCTIONS => file.object_debug_functions = tab,
+                nos::NOS_TABLE_OBJECT_DEBUG_LINES => file.object_debug_lines = tab,
+                _ => {}
+            }
         }
+
+        if is_image_kind(kind) && file.export_addresses.count() != file.exports.count() {
+            return Err(Error("NOS の EXPORTS と EXPORT_ADDRESSES の数が合わない"));
+        }
+
         Ok(file)
     }
 
-    fn parse_object(&mut self) -> Result<()> {
-        let slice = self.slice;
-        let head = self
-            .data
-            .read_at::<nos::ObjectHeader>(slice.offset + slice.head)
-            .read_error(".NOS のオブジェクトのヘッダーが読めない")?;
-        if (head.head_bytes.get(LE) as usize) < mem::size_of::<nos::ObjectHeader>() {
-            return Err(Error(".NOS のオブジェクトのヘッダーの大きさが足りない"));
-        }
-        let (mut strings, mut sections, mut symbols, mut relocations, mut groups) =
-            Default::default();
-        read_tables(
-            self.data,
-            &slice,
-            head.tables.get(LE),
-            head.table_count.get(LE),
-            head.table_bytes.get(LE),
-            |kind, _, table| {
-                match kind {
-                    nos::NOS_OBJECT_STRINGS => strings = bytes_of(table)?,
-                    nos::NOS_OBJECT_SECTIONS => sections = entries_of::<nos::Section>(table)?,
-                    nos::NOS_OBJECT_SYMBOLS => symbols = entries_of::<nos::Symbol>(table)?,
-                    nos::NOS_OBJECT_RELOCATIONS => {
-                        relocations = entries_of::<nos::Relocation>(table)?
-                    }
-                    nos::NOS_OBJECT_GROUPS => groups = entries_of::<nos::Group>(table)?,
-                    _ => return Ok(false),
-                }
-                Ok(true)
-            },
-        )?;
-        self.strings = strings;
-        self.sections = sections;
-        self.symbols = symbols;
-        self.relocations = relocations;
-        self.groups = groups;
-        Ok(())
-    }
-
-    fn parse_image(&mut self) -> Result<()> {
-        let slice = self.slice;
-        let image = self
-            .data
-            .read_at::<nos::Image>(slice.offset + slice.head)
-            .read_error(".NOS のイメージのヘッダーが読めない")?;
-        if (image.head_bytes.get(LE) as usize) < mem::size_of::<nos::Image>() {
-            return Err(Error(".NOS のイメージのヘッダーの大きさが足りない"));
-        }
-        let region_bytes = u64::from(image.region_bytes.get(LE));
-        if (region_bytes as usize) < mem::size_of::<nos::Region>()
-            && image.region_count.get(LE) != 0
-        {
-            return Err(Error(".NOS のリージョンの記述の大きさが足りない"));
-        }
-        self.regions = NosTable {
-            at: slice.offset + image.regions.get(LE),
-            bytes: u64::from(image.region_count.get(LE)) * region_bytes,
-            stride: region_bytes,
-        };
-        let mut found: [NosTable; nos::NOS_IMAGE_TLS_ARGUMENTS as usize + 1] = Default::default();
-        let mut dwarf = Vec::new();
-        read_tables(
-            self.data,
-            &slice,
-            image.tables.get(LE),
-            image.table_count.get(LE),
-            image.table_bytes.get(LE),
-            |kind, _, table| {
-                if kind > nos::NOS_IMAGE_DWARF
-                    && kind - nos::NOS_IMAGE_DWARF <= nos::NOS_DWARF_PUBTYPES
-                {
-                    dwarf.push((kind - nos::NOS_IMAGE_DWARF, bytes_of(table)?));
-                    return Ok(true);
-                }
-                let table = match kind {
-                    nos::NOS_IMAGE_STRINGS
-                    | nos::NOS_IMAGE_NAME_STRINGS
-                    | nos::NOS_IMAGE_BLOB_DATA
-                    | nos::NOS_IMAGE_RELOCATION_DATA => bytes_of(table)?,
-                    nos::NOS_IMAGE_REQUIRES | nos::NOS_IMAGE_PROVIDES => {
-                        entries_at_least(table, nos::NOS_MIN_PROVIDER)?
-                    }
-                    nos::NOS_IMAGE_IMPORTS => entries_at_least(table, nos::NOS_MIN_IMPORT)?,
-                    nos::NOS_IMAGE_EXPORTS => entries_at_least(table, nos::NOS_MIN_EXPORT)?,
-                    nos::NOS_IMAGE_FORWARDS => entries_at_least(table, nos::NOS_MIN_FORWARD)?,
-                    nos::NOS_IMAGE_REPLACEMENTS => {
-                        entries_at_least(table, nos::NOS_MIN_REPLACEMENT)?
-                    }
-                    nos::NOS_IMAGE_TLS_ARGUMENTS => {
-                        entries_at_least(table, nos::NOS_MIN_TLS_ARGUMENT)?
-                    }
-                    nos::NOS_IMAGE_NAMES => entries_of::<nos::Name>(table)?,
-                    nos::NOS_IMAGE_BLOBS => entries_of::<nos::Blob>(table)?,
-                    nos::NOS_IMAGE_RELOCATIONS
-                    | nos::NOS_IMAGE_DRIVER
-                    | nos::NOS_IMAGE_RULES
-                    | nos::NOS_IMAGE_KERNEL => table,
-                    _ => return Ok(false),
-                };
-                found[kind as usize] = table;
-                Ok(true)
-            },
-        )?;
-        self.image = Some(image);
-        self.strings = found[nos::NOS_IMAGE_STRINGS as usize];
-        self.requires = found[nos::NOS_IMAGE_REQUIRES as usize];
-        self.provides = found[nos::NOS_IMAGE_PROVIDES as usize];
-        self.imports = found[nos::NOS_IMAGE_IMPORTS as usize];
-        self.exports = found[nos::NOS_IMAGE_EXPORTS as usize];
-        self.names = found[nos::NOS_IMAGE_NAMES as usize];
-        self.name_strings = found[nos::NOS_IMAGE_NAME_STRINGS as usize];
-        self.blobs = found[nos::NOS_IMAGE_BLOBS as usize];
-        self.blob_data = found[nos::NOS_IMAGE_BLOB_DATA as usize];
-        dwarf.sort_by_key(|&(part, _)| part);
-        self.dwarf = dwarf;
-        Ok(())
-    }
-
     /// ファイルの種類（`nos::NOS_KIND_*`）。
-    pub fn nos_kind(&self) -> u32 {
-        self.slice.kind
+    pub fn nos_kind(&self) -> u64 {
+        self.head.kind.get(LE)
     }
 
-    /// イメージのヘッダー。オブジェクトでは `None`。
-    pub fn image_header(&self) -> Option<&'data nos::Image> {
-        self.image
+    /// ファイルの頭（`struct nos_head`）。
+    pub fn head(&self) -> &nos::Head {
+        &self.head
+    }
+
+    /// 選んだアーキテクチャーの NOS の名前（例：`"x86-64"`）。
+    pub fn architecture_name(&self) -> Result<&'data [u8]> {
+        self.strings
+            .string(self.data, self.arch.name.get(LE), self.arch.name_bytes.get(LE))
     }
 
     fn section_count(&self) -> usize {
-        if self.image.is_some() {
-            self.blobs.count() as usize + self.dwarf.len()
-        } else {
-            self.sections.count() as usize
+        match self.nos_kind() {
+            nos::NOS_KIND_OBJECT => self.chunks.count() as usize,
+            k if is_image_kind(k) => self.attached.count() as usize,
+            _ => 0,
         }
     }
 
@@ -418,17 +415,16 @@ impl<'data, R: ReadRef<'data>> NosFile<'data, R> {
         let i = index
             .0
             .checked_sub(1)
-            .ok_or(Error(".NOS のセクションの番号が範囲の外"))?;
-        let source = if self.image.is_none() {
-            SectionSource::Object(self.sections.entry(self.data, i as u64)?)
-        } else if (i as u64) < self.blobs.count() {
-            SectionSource::Blob(self.blobs.entry(self.data, i as u64)?)
-        } else {
-            let (part, table) = *self
-                .dwarf
-                .get(i - self.blobs.count() as usize)
-                .ok_or(Error(".NOS のセクションの番号が範囲の外"))?;
-            SectionSource::Dwarf(part, table)
+            .ok_or(Error("NOS のセクションの番号が範囲の外"))?;
+        let source = match self.nos_kind() {
+            nos::NOS_KIND_OBJECT => {
+                SectionSource::Chunk(self.chunks.entry_known::<nos::Chunk, _>(self.data, i as u64)?)
+            }
+            k if is_image_kind(k) => SectionSource::Attached(
+                self.attached
+                    .entry_known::<nos::Attached, _>(self.data, i as u64)?,
+            ),
+            _ => return Err(Error("NOS のセクションの番号が範囲の外")),
         };
         Ok(NosSection {
             file: self,
@@ -438,18 +434,30 @@ impl<'data, R: ReadRef<'data>> NosFile<'data, R> {
     }
 
     fn symbol_count(&self) -> u64 {
-        if self.image.is_some() {
-            self.names.count()
-        } else {
-            self.symbols.count()
+        match self.nos_kind() {
+            nos::NOS_KIND_OBJECT => self.symbols.count(),
+            nos::NOS_KIND_DEBUG => self.debug_functions.count(),
+            _ => self.exports.count(),
         }
     }
 
     fn symbol_at(&self, index: SymbolIndex) -> Result<NosSymbol<'data, '_, R>> {
-        let source = if self.image.is_some() {
-            SymbolSource::Name(self.names.entry(self.data, index.0 as u64)?)
-        } else {
-            SymbolSource::Object(self.symbols.entry(self.data, index.0 as u64)?)
+        let i = index.0 as u64;
+        let source = match self.nos_kind() {
+            nos::NOS_KIND_OBJECT => {
+                SymbolSource::Object(self.symbols.entry_known::<nos::Symbol, _>(self.data, i)?)
+            }
+            nos::NOS_KIND_DEBUG => SymbolSource::DebugFunction(
+                self.debug_functions
+                    .entry_known::<nos::DebugFunction, _>(self.data, i)?,
+            ),
+            _ => {
+                let exp = self.exports.entry_known::<nos::Export, _>(self.data, i)?;
+                let addr = self
+                    .export_addresses
+                    .entry_known::<nos::ExportAddress, _>(self.data, i)?;
+                SymbolSource::Export(exp, addr)
+            }
         };
         Ok(NosSymbol {
             file: self,
@@ -514,7 +522,7 @@ impl<'data, R: ReadRef<'data>> Object<'data> for NosFile<'data, R> {
         'data: 'file;
 
     fn architecture(&self) -> Architecture {
-        Architecture::X86_64
+        self.architecture
     }
 
     fn is_little_endian(&self) -> bool {
@@ -526,7 +534,7 @@ impl<'data, R: ReadRef<'data>> Object<'data> for NosFile<'data, R> {
     }
 
     fn kind(&self) -> ObjectKind {
-        match self.slice.kind {
+        match self.nos_kind() {
             nos::NOS_KIND_OBJECT => ObjectKind::Relocatable,
             nos::NOS_KIND_PROGRAM | nos::NOS_KIND_KERNEL => ObjectKind::Executable,
             nos::NOS_KIND_LIBRARY | nos::NOS_KIND_DRIVER => ObjectKind::Dynamic,
@@ -562,8 +570,7 @@ impl<'data, R: ReadRef<'data>> Object<'data> for NosFile<'data, R> {
 
     fn comdats(&self) -> NosComdatIterator<'data, '_, R> {
         NosComdatIterator {
-            file: self,
-            index: 0,
+            _marker: PhantomData,
         }
     }
 
@@ -604,20 +611,27 @@ impl<'data, R: ReadRef<'data>> Object<'data> for NosFile<'data, R> {
 
     fn imports(&self) -> Result<Vec<Import<'data>>> {
         let mut imports = Vec::new();
-        for i in 0..self.imports.count() {
-            let import = self.imports.entry_known::<nos::Import, _>(self.data, i)?;
-            // 自分の提供者へのインポート（NOS_IMPORT_OWN）の provider は PROVIDES の番号
-            let providers = if import.flags.get(LE) & nos::NOS_IMPORT_OWN != 0 {
-                &self.provides
-            } else {
-                &self.requires
-            };
-            let provider = providers
-                .entry_known::<nos::Provider, _>(self.data, u64::from(import.provider.get(LE)))?;
-            imports.push(Import {
-                library: ByteString(self.strings.string(self.data, provider.name.get(LE))?),
-                name: ByteString(self.strings.string(self.data, import.name.get(LE))?),
-            });
+        for li in 0..self.libraries.count() {
+            let lib = self.libraries.entry_known::<nos::Library, _>(self.data, li)?;
+            let library = ByteString(self.strings.string(
+                self.data,
+                lib.name.get(LE),
+                lib.name_bytes.get(LE),
+            )?);
+            let first = lib.import_first.get(LE);
+            let count = lib.import_count.get(LE);
+            let end = first
+                .checked_add(count)
+                .ok_or(Error("NOS の IMPORTS の範囲が溢れる"))?;
+            for ii in first..end {
+                let imp = self.imports.entry_known::<nos::Import, _>(self.data, ii)?;
+                let name = ByteString(self.strings.string(
+                    self.data,
+                    imp.name.get(LE),
+                    imp.name_bytes.get(LE),
+                )?);
+                imports.push(Import { library, name });
+            }
         }
         Ok(imports)
     }
@@ -625,21 +639,32 @@ impl<'data, R: ReadRef<'data>> Object<'data> for NosFile<'data, R> {
     fn exports(&self) -> Result<Vec<Export<'data>>> {
         let mut exports = Vec::new();
         for i in 0..self.exports.count() {
-            let export = self.exports.entry_known::<nos::Export, _>(self.data, i)?;
+            let exp = self.exports.entry_known::<nos::Export, _>(self.data, i)?;
+            let addr = self
+                .export_addresses
+                .entry_known::<nos::ExportAddress, _>(self.data, i)?;
             exports.push(Export {
-                name: ByteString(self.strings.string(self.data, export.name.get(LE))?),
-                address: export.address.get(LE),
+                name: ByteString(self.strings.string(
+                    self.data,
+                    exp.name.get(LE),
+                    exp.name_bytes.get(LE),
+                )?),
+                address: addr.offset.get(LE),
             });
         }
         Ok(exports)
     }
 
     fn has_debug_symbols(&self) -> bool {
-        if self.image.is_some() {
-            return !self.dwarf.is_empty();
+        match self.nos_kind() {
+            nos::NOS_KIND_DEBUG => {
+                self.debug_functions.count() != 0 || self.debug_lines.count() != 0
+            }
+            nos::NOS_KIND_OBJECT => {
+                self.object_debug_functions.count() != 0 || self.object_debug_lines.count() != 0
+            }
+            _ => false,
         }
-        self.sections()
-            .any(|section| section.kind() == SectionKind::Debug)
     }
 
     fn relative_address_base(&self) -> u64 {
@@ -647,7 +672,7 @@ impl<'data, R: ReadRef<'data>> Object<'data> for NosFile<'data, R> {
     }
 
     fn entry(&self) -> u64 {
-        self.image.map_or(0, |image| image.entry.get(LE))
+        self.arch.entry.get(LE)
     }
 
     fn flags(&self) -> FileFlags {
@@ -655,7 +680,7 @@ impl<'data, R: ReadRef<'data>> Object<'data> for NosFile<'data, R> {
     }
 }
 
-/// イメージのリージョンを回す。
+/// イメージの領域を回す。
 #[derive(Debug)]
 pub struct NosSegmentIterator<'data, 'file, R: ReadRef<'data> = &'data [u8]> {
     file: &'file NosFile<'data, R>,
@@ -666,56 +691,65 @@ impl<'data, 'file, R: ReadRef<'data>> Iterator for NosSegmentIterator<'data, 'fi
     type Item = NosSegment<'data, 'file, R>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let region = self
-            .file
-            .regions
-            .entry::<nos::Region, _>(self.file.data, self.index)
-            .ok()?;
-        self.index += 1;
-        Some(NosSegment {
-            file: self.file,
-            region,
-        })
+        while self.index < self.file.regions.count() {
+            let region = self
+                .file
+                .regions
+                .entry_known::<nos::Region, _>(self.file.data, self.index)
+                .ok()?;
+            self.index += 1;
+            let arch = region.architecture.get(LE);
+            if arch != nos::NOS_NO_INDEX && arch != self.file.arch_index {
+                continue;
+            }
+            return Some(NosSegment {
+                file: self.file,
+                region,
+            });
+        }
+        None
     }
 }
 
-/// イメージのリージョン。
+/// イメージの領域（`struct nos_region`）。
 #[derive(Debug)]
 pub struct NosSegment<'data, 'file, R: ReadRef<'data> = &'data [u8]> {
     file: &'file NosFile<'data, R>,
-    region: &'data nos::Region,
+    region: nos::Region,
 }
 
 impl<'data, 'file, R: ReadRef<'data>> read::private::Sealed for NosSegment<'data, 'file, R> {}
 
 impl<'data, 'file, R: ReadRef<'data>> ObjectSegment<'data> for NosSegment<'data, 'file, R> {
     fn address(&self) -> u64 {
-        self.region.address.get(LE)
+        self.region.offset.get(LE)
     }
 
     fn size(&self) -> u64 {
-        self.region.memory_bytes.get(LE)
+        self.region.bytes.get(LE)
     }
 
     fn align(&self) -> u64 {
-        self.file
-            .image
-            .map_or(1, |image| 1u64 << image.page_shift.get(LE).min(63))
+        self.region.align.get(LE)
     }
 
     fn file_range(&self) -> (u64, u64) {
-        (
-            self.file.slice.offset + self.region.file_offset.get(LE),
-            self.region.file_bytes.get(LE),
-        )
+        if self.region.kind.get(LE) == nos::NOS_REGION_ZERO {
+            (0, 0)
+        } else {
+            (self.region.offset.get(LE), self.region.bytes.get(LE))
+        }
     }
 
     fn data(&self) -> Result<&'data [u8]> {
         let (offset, size) = self.file_range();
+        if size == 0 {
+            return Ok(&[]);
+        }
         self.file
             .data
             .read_bytes_at(offset, size)
-            .read_error(".NOS のリージョンの中身が読めない")
+            .read_error("NOS の領域の中身が読めない")
     }
 
     fn data_range(&self, address: u64, size: u64) -> Result<Option<&'data [u8]>> {
@@ -742,17 +776,19 @@ impl<'data, 'file, R: ReadRef<'data>> ObjectSegment<'data> for NosSegment<'data,
     fn permissions(&self) -> Permissions {
         match self.region.kind.get(LE) {
             nos::NOS_REGION_CODE => Permissions::new(true, false, true),
-            nos::NOS_REGION_DATA => Permissions::new(true, true, false),
+            nos::NOS_REGION_CONSTANT | nos::NOS_REGION_BOUND => Permissions::new(true, false, false),
+            nos::NOS_REGION_DATA | nos::NOS_REGION_DATA_BOUND | nos::NOS_REGION_ZERO => {
+                Permissions::new(true, true, false)
+            }
             _ => Permissions::new(true, false, false),
         }
     }
 }
 
 #[derive(Debug, Clone, Copy)]
-enum SectionSource<'data> {
-    Object(&'data nos::Section),
-    Blob(&'data nos::Blob),
-    Dwarf(u32, NosTable),
+enum SectionSource {
+    Chunk(nos::Chunk),
+    Attached(nos::Attached),
 }
 
 /// セクションを回す。
@@ -775,22 +811,12 @@ impl<'data, 'file, R: ReadRef<'data>> Iterator for NosSectionIterator<'data, 'fi
     }
 }
 
-/// オブジェクトのセクションか、イメージのツール用のデータか DWARF の部分。
+/// オブジェクトの塊（`CHUNKS`）か、イメージの添付のデータ（`ATTACHED`）。
 #[derive(Debug)]
 pub struct NosSection<'data, 'file, R: ReadRef<'data> = &'data [u8]> {
     file: &'file NosFile<'data, R>,
     index: SectionIndex,
-    source: SectionSource<'data>,
-}
-
-impl<'data, 'file, R: ReadRef<'data>> NosSection<'data, 'file, R> {
-    fn role(&self) -> u32 {
-        match self.source {
-            SectionSource::Object(section) => section.role.get(LE),
-            SectionSource::Blob(_) => nos::NOS_ROLE_BLOB,
-            SectionSource::Dwarf(..) => nos::NOS_ROLE_DEBUG,
-        }
-    }
+    source: SectionSource,
 }
 
 impl<'data, 'file, R: ReadRef<'data>> read::private::Sealed for NosSection<'data, 'file, R> {}
@@ -808,33 +834,27 @@ impl<'data, 'file, R: ReadRef<'data>> ObjectSection<'data> for NosSection<'data,
 
     fn size(&self) -> u64 {
         match self.source {
-            SectionSource::Object(section) => section.bytes.get(LE),
-            SectionSource::Blob(blob) => blob.bytes.get(LE),
-            SectionSource::Dwarf(_, table) => table.bytes,
+            SectionSource::Chunk(chunk) => chunk.bytes.get(LE),
+            SectionSource::Attached(attached) => attached.bytes.get(LE),
         }
     }
 
     fn align(&self) -> u64 {
         match self.source {
-            SectionSource::Object(section) => 1u64 << section.align_shift.get(LE).min(63),
-            SectionSource::Blob(_) | SectionSource::Dwarf(..) => 1,
+            SectionSource::Chunk(chunk) => chunk.align.get(LE),
+            SectionSource::Attached(_) => 1,
         }
     }
 
     fn file_range(&self) -> Option<(u64, u64)> {
         match self.source {
-            SectionSource::Object(section) => match section.role.get(LE) {
-                nos::NOS_ROLE_ZERO | nos::NOS_ROLE_TLS_ZERO => None,
-                _ => Some((
-                    self.file.slice.offset + section.offset.get(LE),
-                    section.bytes.get(LE),
-                )),
+            SectionSource::Chunk(chunk) => match chunk.kind.get(LE) {
+                nos::NOS_CHUNK_ZERO | nos::NOS_CHUNK_THREAD_ZERO => None,
+                _ => Some((chunk.data_offset.get(LE), chunk.bytes.get(LE))),
             },
-            SectionSource::Blob(blob) => Some((
-                self.file.blob_data.at + blob.offset.get(LE),
-                blob.bytes.get(LE),
-            )),
-            SectionSource::Dwarf(_, table) => Some((table.at, table.bytes)),
+            SectionSource::Attached(attached) => {
+                Some((attached.offset.get(LE), attached.bytes.get(LE)))
+            }
         }
     }
 
@@ -842,17 +862,13 @@ impl<'data, 'file, R: ReadRef<'data>> ObjectSection<'data> for NosSection<'data,
         let Some((offset, size)) = self.file_range() else {
             return Ok(&[]);
         };
-        if let SectionSource::Blob(_) = self.source {
-            let end = offset.checked_add(size);
-            let table_end = self.file.blob_data.at + self.file.blob_data.bytes;
-            if end.map_or(true, |end| end > table_end) {
-                return Err(Error(".NOS のツール用のデータが BLOB_DATA の外"));
-            }
+        if size == 0 {
+            return Ok(&[]);
         }
         self.file
             .data
             .read_bytes_at(offset, size)
-            .read_error(".NOS のセクションの中身が読めない")
+            .read_error("NOS のセクションの中身が読めない")
     }
 
     fn data_range(&self, address: u64, size: u64) -> Result<Option<&'data [u8]>> {
@@ -874,20 +890,22 @@ impl<'data, 'file, R: ReadRef<'data>> ObjectSection<'data> for NosSection<'data,
 
     fn name_bytes(&self) -> Result<&'data [u8]> {
         match self.source {
-            SectionSource::Object(section) => self
-                .file
-                .strings
-                .string(self.file.data, section.name.get(LE)),
-            SectionSource::Blob(blob) => {
-                self.file.strings.string(self.file.data, blob.name.get(LE))
-            }
-            SectionSource::Dwarf(part, _) => Ok(DWARF_SECTION_NAMES[part as usize - 1].as_bytes()),
+            SectionSource::Chunk(chunk) => self.file.strings.string(
+                self.file.data,
+                chunk.name.get(LE),
+                chunk.name_bytes.get(LE),
+            ),
+            SectionSource::Attached(attached) => self.file.strings.string(
+                self.file.data,
+                attached.name.get(LE),
+                attached.name_bytes.get(LE),
+            ),
         }
     }
 
     fn name(&self) -> Result<&'data str> {
         str::from_utf8(self.name_bytes()?)
-            .map_err(|_| Error(".NOS のセクションの名前が UTF-8 でない"))
+            .map_err(|_| Error("NOS のセクションの名前が UTF-8 でない"))
     }
 
     fn segment_name_bytes(&self) -> Result<Option<&[u8]>> {
@@ -899,37 +917,26 @@ impl<'data, 'file, R: ReadRef<'data>> ObjectSection<'data> for NosSection<'data,
     }
 
     fn kind(&self) -> SectionKind {
-        match self.role() {
-            nos::NOS_ROLE_CODE => SectionKind::Text,
-            nos::NOS_ROLE_CONSTANT => match self.source {
-                SectionSource::Object(section)
-                    if section.flags.get(LE) & nos::NOS_SECTION_STRINGS != 0 =>
-                {
-                    SectionKind::ReadOnlyString
-                }
-                _ => SectionKind::ReadOnlyData,
+        match self.source {
+            SectionSource::Chunk(chunk) => match chunk.kind.get(LE) {
+                nos::NOS_CHUNK_CODE => SectionKind::Text,
+                nos::NOS_CHUNK_CONSTANT => SectionKind::ReadOnlyData,
+                nos::NOS_CHUNK_DATA => SectionKind::Data,
+                nos::NOS_CHUNK_ZERO => SectionKind::UninitializedData,
+                nos::NOS_CHUNK_THREAD_DATA => SectionKind::Tls,
+                nos::NOS_CHUNK_THREAD_ZERO => SectionKind::UninitializedTls,
+                nos::NOS_CHUNK_UNWIND => SectionKind::ReadOnlyData,
+                nos::NOS_CHUNK_ATTACHED => SectionKind::Other,
+                _ => SectionKind::Unknown,
             },
-            nos::NOS_ROLE_DATA => SectionKind::Data,
-            nos::NOS_ROLE_ZERO => SectionKind::UninitializedData,
-            nos::NOS_ROLE_TLS_DATA => SectionKind::Tls,
-            nos::NOS_ROLE_TLS_ZERO => SectionKind::UninitializedTls,
-            nos::NOS_ROLE_INIT | nos::NOS_ROLE_FINI => SectionKind::ReadOnlyDataWithRel,
-            nos::NOS_ROLE_UNWIND => SectionKind::ReadOnlyData,
-            nos::NOS_ROLE_DEBUG => SectionKind::Debug,
-            nos::NOS_ROLE_DECLARATION => SectionKind::Linker,
-            nos::NOS_ROLE_BLOB => SectionKind::Other,
-            nos::NOS_ROLE_STACK_SIZES => SectionKind::Metadata,
-            _ => SectionKind::Unknown,
+            SectionSource::Attached(_) => SectionKind::Other,
         }
     }
 
     fn relocations(&self) -> NosRelocationIterator<'data, 'file, R> {
         let (first, count) = match self.source {
-            SectionSource::Object(section) => (
-                section.relocation_first.get(LE),
-                section.relocation_count.get(LE),
-            ),
-            SectionSource::Blob(_) | SectionSource::Dwarf(..) => (0, 0),
+            SectionSource::Chunk(chunk) => (chunk.reloc_first.get(LE), chunk.reloc_count.get(LE)),
+            SectionSource::Attached(_) => (0, 0),
         };
         NosRelocationIterator {
             file: self.file,
@@ -943,18 +950,20 @@ impl<'data, 'file, R: ReadRef<'data>> ObjectSection<'data> for NosSection<'data,
     }
 
     fn flags(&self) -> SectionFlags {
-        let flags = match self.source {
-            SectionSource::Object(section) => section.flags.get(LE),
-            SectionSource::Blob(_) | SectionSource::Dwarf(..) => 0,
-        };
-        SectionFlags::Nos {
-            role: self.role(),
-            flags,
+        match self.source {
+            SectionSource::Chunk(chunk) => SectionFlags::Nos {
+                kind: chunk.kind.get(LE),
+                flags: chunk.flags.get(LE),
+            },
+            SectionSource::Attached(_) => SectionFlags::Nos {
+                kind: nos::NOS_CHUNK_ATTACHED,
+                flags: 0,
+            },
         }
     }
 }
 
-/// セクションのリロケーションを回す。
+/// 塊の書き換えの項を回す。
 #[derive(Debug)]
 pub struct NosRelocationIterator<'data, 'file, R: ReadRef<'data> = &'data [u8]> {
     file: &'file NosFile<'data, R>,
@@ -962,39 +971,25 @@ pub struct NosRelocationIterator<'data, 'file, R: ReadRef<'data> = &'data [u8]> 
     end: u64,
 }
 
-/// x86-64 のリロケーションの、形式に依らない表し方（種類、書き方、書く bit の数）。
-fn relocation_generic(kind: u32) -> (RelocationKind, RelocationEncoding, u8) {
+/// NOS の書き換えの種類の、形式に依らない表し方。
+fn relocation_generic(kind: u64) -> (RelocationKind, RelocationEncoding, u8) {
     match kind {
-        nos::NOS_X86_64_ABS64 => (RelocationKind::Absolute, RelocationEncoding::Generic, 64),
-        nos::NOS_X86_64_ABS32 => (RelocationKind::Absolute, RelocationEncoding::Generic, 32),
-        nos::NOS_X86_64_ABS32S => (RelocationKind::Absolute, RelocationEncoding::X86Signed, 32),
-        nos::NOS_X86_64_PC32 => (RelocationKind::Relative, RelocationEncoding::Generic, 32),
-        nos::NOS_X86_64_PC64 => (RelocationKind::Relative, RelocationEncoding::Generic, 64),
-        nos::NOS_X86_64_BRANCH32 => (
-            RelocationKind::PltRelative,
-            RelocationEncoding::X86Branch,
-            32,
-        ),
-        nos::NOS_X86_64_SLOT32 => (RelocationKind::GotRelative, RelocationEncoding::Generic, 32),
-        nos::NOS_X86_64_SLOT32_LOAD => (
-            RelocationKind::GotRelative,
-            RelocationEncoding::X86RipRelativeMovq,
-            32,
-        ),
-        nos::NOS_X86_64_SECTION32 => (
-            RelocationKind::SectionOffset,
-            RelocationEncoding::Generic,
-            32,
-        ),
-        nos::NOS_X86_64_SECTION64 => (
-            RelocationKind::SectionOffset,
-            RelocationEncoding::Generic,
-            64,
-        ),
-        nos::NOS_X86_64_IMAGE64 => (RelocationKind::ImageOffset, RelocationEncoding::Generic, 64),
-        nos::NOS_X86_64_TLS_CALL => (RelocationKind::Unknown, RelocationEncoding::Generic, 0),
-        nos::NOS_X86_64_TLS_OFFSET64 => (RelocationKind::Unknown, RelocationEncoding::Generic, 64),
-        _ => (RelocationKind::Unknown, RelocationEncoding::Generic, 32),
+        nos::NOS_RELOC_ABSOLUTE64 => (RelocationKind::Absolute, RelocationEncoding::Generic, 64),
+        nos::NOS_RELOC_RELATIVE32 => (RelocationKind::Relative, RelocationEncoding::Generic, 32),
+        nos::NOS_RELOC_IMAGE64 => (RelocationKind::ImageOffset, RelocationEncoding::Generic, 64),
+        nos::NOS_RELOC_THREAD32 => (RelocationKind::Unknown, RelocationEncoding::Generic, 32),
+        nos::NOS_RELOC_THREAD64 => (RelocationKind::Unknown, RelocationEncoding::Generic, 64),
+        nos::NOS_RELOC_WORD_RELATIVE32 => {
+            (RelocationKind::GotRelative, RelocationEncoding::Generic, 32)
+        }
+        nos::NOS_RELOC_THREAD_INDEX_RELATIVE32 => {
+            (RelocationKind::Unknown, RelocationEncoding::Generic, 32)
+        }
+        nos::NOS_RELOC_RELATIVE64 => (RelocationKind::Relative, RelocationEncoding::Generic, 64),
+        nos::NOS_RELOC_THREAD_DIRECT32 => {
+            (RelocationKind::Unknown, RelocationEncoding::Generic, 32)
+        }
+        _ => (RelocationKind::Unknown, RelocationEncoding::Generic, 64),
     }
 }
 
@@ -1008,18 +1003,24 @@ impl<'data, 'file, R: ReadRef<'data>> Iterator for NosRelocationIterator<'data, 
         let relocation = self
             .file
             .relocations
-            .entry::<nos::Relocation, _>(self.file.data, self.index)
+            .entry_known::<nos::Relocation, _>(self.file.data, self.index)
             .ok()?;
         self.index += 1;
         let kind = relocation.kind.get(LE);
         let (generic, encoding, size) = relocation_generic(kind);
+        let sym = relocation.symbol.get(LE);
+        let target = if sym == nos::NOS_NO_INDEX {
+            RelocationTarget::Absolute
+        } else {
+            RelocationTarget::Symbol(SymbolIndex(sym as usize))
+        };
         Some((
             relocation.offset.get(LE),
             Relocation {
                 kind: generic,
                 encoding,
                 size,
-                target: RelocationTarget::Symbol(SymbolIndex(relocation.symbol.get(LE) as usize)),
+                target,
                 subtractor: None,
                 addend: relocation.addend.get(LE),
                 implicit_addend: false,
@@ -1029,38 +1030,24 @@ impl<'data, 'file, R: ReadRef<'data>> Iterator for NosRelocationIterator<'data, 
     }
 }
 
-/// グループ（COMDAT）を回す。
+/// NOS には COMDAT グループの表が無い（`NOS_SYM_REPEATABLE` で表す）ため、常に空。
 #[derive(Debug)]
 pub struct NosComdatIterator<'data, 'file, R: ReadRef<'data> = &'data [u8]> {
-    file: &'file NosFile<'data, R>,
-    index: u64,
+    _marker: PhantomData<&'file NosFile<'data, R>>,
 }
 
 impl<'data, 'file, R: ReadRef<'data>> Iterator for NosComdatIterator<'data, 'file, R> {
     type Item = NosComdat<'data, 'file, R>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let group = self
-            .file
-            .groups
-            .entry::<nos::Group, _>(self.file.data, self.index)
-            .ok()?;
-        self.index += 1;
-        Some(NosComdat {
-            file: self.file,
-            number: self.index as u32,
-            group,
-        })
+        None
     }
 }
 
-/// グループ（`NOS_GROUP_FIRST`：リンカーは最初に読んだ一つだけを残す）。
+/// NOS の COMDAT（未使用）。
 #[derive(Debug)]
 pub struct NosComdat<'data, 'file, R: ReadRef<'data> = &'data [u8]> {
-    file: &'file NosFile<'data, R>,
-    /// GROUPS の番号 + 1（セクションの `group` の値）。
-    number: u32,
-    group: &'data nos::Group,
+    _marker: PhantomData<&'file NosFile<'data, R>>,
 }
 
 impl<'data, 'file, R: ReadRef<'data>> read::private::Sealed for NosComdat<'data, 'file, R> {}
@@ -1069,60 +1056,43 @@ impl<'data, 'file, R: ReadRef<'data>> ObjectComdat<'data> for NosComdat<'data, '
     type SectionIterator = NosComdatSectionIterator<'data, 'file, R>;
 
     fn kind(&self) -> ComdatKind {
-        ComdatKind::Any
+        ComdatKind::Unknown
     }
 
     fn symbol(&self) -> SymbolIndex {
-        SymbolIndex(self.group.symbol.get(LE) as usize)
+        SymbolIndex(0)
     }
 
     fn name_bytes(&self) -> Result<&'data [u8]> {
-        self.file.symbol_at(self.symbol())?.name_bytes()
+        Ok(&[])
     }
 
     fn name(&self) -> Result<&'data str> {
-        str::from_utf8(self.name_bytes()?)
-            .map_err(|_| Error(".NOS のグループの名前が UTF-8 でない"))
+        Ok("")
     }
 
     fn sections(&self) -> NosComdatSectionIterator<'data, 'file, R> {
         NosComdatSectionIterator {
-            file: self.file,
-            number: self.number,
-            next: 0,
+            _marker: PhantomData,
         }
     }
 }
 
-/// グループのセクションを回す。
+/// NOS の COMDAT のセクション反復子（常に空）。
 #[derive(Debug)]
 pub struct NosComdatSectionIterator<'data, 'file, R: ReadRef<'data> = &'data [u8]> {
-    file: &'file NosFile<'data, R>,
-    number: u32,
-    next: u64,
+    _marker: PhantomData<&'file NosFile<'data, R>>,
 }
 
 impl<'data, 'file, R: ReadRef<'data>> Iterator for NosComdatSectionIterator<'data, 'file, R> {
     type Item = SectionIndex;
 
     fn next(&mut self) -> Option<SectionIndex> {
-        while self.next < self.file.sections.count() {
-            let i = self.next;
-            self.next += 1;
-            let section = self
-                .file
-                .sections
-                .entry::<nos::Section, _>(self.file.data, i)
-                .ok()?;
-            if section.group.get(LE) == self.number {
-                return Some(SectionIndex(i as usize + 1));
-            }
-        }
         None
     }
 }
 
-/// シンボルの一覧：オブジェクトの SYMBOLS か、イメージの関数名。
+/// シンボルの一覧：オブジェクトの `SYMBOLS`、イメージの `EXPORTS`、または `.NDBG` の `DEBUG_FUNCTIONS`。
 #[derive(Debug, Clone, Copy)]
 pub struct NosSymbolTable<'data, 'file, R: ReadRef<'data> = &'data [u8]> {
     file: &'file NosFile<'data, R>,
@@ -1165,17 +1135,18 @@ impl<'data, 'file, R: ReadRef<'data>> Iterator for NosSymbolIterator<'data, 'fil
 }
 
 #[derive(Debug, Clone, Copy)]
-enum SymbolSource<'data> {
-    Object(&'data nos::Symbol),
-    Name(&'data nos::Name),
+enum SymbolSource {
+    Object(nos::Symbol),
+    Export(nos::Export, nos::ExportAddress),
+    DebugFunction(nos::DebugFunction),
 }
 
-/// オブジェクトのシンボルか、イメージの関数名。
+/// オブジェクトのシンボル、イメージのエクスポート、または `.NDBG` の関数。
 #[derive(Debug, Clone, Copy)]
 pub struct NosSymbol<'data, 'file, R: ReadRef<'data> = &'data [u8]> {
     file: &'file NosFile<'data, R>,
     index: SymbolIndex,
-    source: SymbolSource<'data>,
+    source: SymbolSource,
 }
 
 impl<'data, 'file, R: ReadRef<'data>> read::private::Sealed for NosSymbol<'data, 'file, R> {}
@@ -1187,76 +1158,90 @@ impl<'data, 'file, R: ReadRef<'data>> ObjectSymbol<'data> for NosSymbol<'data, '
 
     fn name_bytes(&self) -> Result<&'data [u8]> {
         match self.source {
-            SymbolSource::Object(symbol) => self
-                .file
-                .strings
-                .string(self.file.data, symbol.name.get(LE)),
-            SymbolSource::Name(name) => self
-                .file
-                .name_strings
-                .string(self.file.data, name.name.get(LE)),
+            SymbolSource::Object(symbol) => self.file.strings.string(
+                self.file.data,
+                symbol.name.get(LE),
+                symbol.name_bytes.get(LE),
+            ),
+            SymbolSource::Export(exp, _) => self.file.strings.string(
+                self.file.data,
+                exp.name.get(LE),
+                exp.name_bytes.get(LE),
+            ),
+            SymbolSource::DebugFunction(func) => self.file.strings.string(
+                self.file.data,
+                func.name.get(LE),
+                func.name_bytes.get(LE),
+            ),
         }
     }
 
     fn name(&self) -> Result<&'data str> {
         str::from_utf8(self.name_bytes()?)
-            .map_err(|_| Error(".NOS のシンボルの名前が UTF-8 でない"))
+            .map_err(|_| Error("NOS のシンボルの名前が UTF-8 でない"))
     }
 
     fn address(&self) -> u64 {
         match self.source {
-            SymbolSource::Object(symbol) => symbol.value.get(LE),
-            SymbolSource::Name(name) => name.start.get(LE),
+            SymbolSource::Object(symbol) => symbol.offset.get(LE),
+            SymbolSource::Export(_, addr) => addr.offset.get(LE),
+            SymbolSource::DebugFunction(func) => func.start.get(LE),
         }
     }
 
     fn size(&self) -> u64 {
         match self.source {
             SymbolSource::Object(symbol) => symbol.size.get(LE),
-            SymbolSource::Name(name) => name.bytes.get(LE),
+            SymbolSource::Export(..) => 0,
+            SymbolSource::DebugFunction(func) => func.length.get(LE),
         }
     }
 
     fn kind(&self) -> SymbolKind {
         match self.source {
-            SymbolSource::Object(symbol) => match symbol.kind {
-                nos::NOS_SYMBOL_FUNCTION => SymbolKind::Text,
-                nos::NOS_SYMBOL_DATA => SymbolKind::Data,
-                nos::NOS_SYMBOL_TLS => SymbolKind::Tls,
-                nos::NOS_SYMBOL_SECTION => SymbolKind::Section,
-                nos::NOS_SYMBOL_FILE => SymbolKind::File,
-                _ => SymbolKind::Unknown,
-            },
-            SymbolSource::Name(_) => SymbolKind::Text,
+            SymbolSource::Object(symbol) => {
+                let flags = symbol.flags.get(LE);
+                if flags & nos::NOS_SYM_FUNCTION != 0 {
+                    SymbolKind::Text
+                } else if flags & nos::NOS_SYM_THREAD != 0 {
+                    SymbolKind::Tls
+                } else if flags & nos::NOS_SYM_DEFINED != 0 {
+                    SymbolKind::Data
+                } else {
+                    SymbolKind::Unknown
+                }
+            }
+            SymbolSource::Export(..) => SymbolKind::Unknown,
+            SymbolSource::DebugFunction(_) => SymbolKind::Text,
         }
     }
 
     fn section(&self) -> SymbolSection {
         match self.source {
-            SymbolSource::Object(symbol) => match symbol.section.get(LE) {
-                nos::NOS_SYMBOL_UNDEFINED => SymbolSection::Undefined,
-                nos::NOS_SYMBOL_ABSOLUTE => SymbolSection::Absolute,
-                section => SymbolSection::Section(SectionIndex(section as usize)),
-            },
-            SymbolSource::Name(_) => SymbolSection::Unknown,
+            SymbolSource::Object(symbol) => {
+                let flags = symbol.flags.get(LE);
+                let chunk = symbol.chunk.get(LE);
+                if flags & nos::NOS_SYM_DEFINED == 0 || chunk == nos::NOS_NO_INDEX {
+                    SymbolSection::Undefined
+                } else {
+                    SymbolSection::Section(SectionIndex(chunk as usize + 1))
+                }
+            }
+            SymbolSource::Export(..) | SymbolSource::DebugFunction(_) => SymbolSection::Unknown,
         }
     }
 
     fn is_undefined(&self) -> bool {
         match self.source {
-            SymbolSource::Object(symbol) => symbol.section.get(LE) == nos::NOS_SYMBOL_UNDEFINED,
-            SymbolSource::Name(_) => false,
+            SymbolSource::Object(symbol) => symbol.flags.get(LE) & nos::NOS_SYM_DEFINED == 0,
+            SymbolSource::Export(..) | SymbolSource::DebugFunction(_) => false,
         }
     }
 
     fn is_definition(&self) -> bool {
         match self.source {
-            SymbolSource::Object(symbol) => {
-                symbol.section.get(LE) != nos::NOS_SYMBOL_UNDEFINED
-                    && symbol.kind != nos::NOS_SYMBOL_SECTION
-                    && symbol.kind != nos::NOS_SYMBOL_FILE
-            }
-            SymbolSource::Name(_) => true,
+            SymbolSource::Object(symbol) => symbol.flags.get(LE) & nos::NOS_SYM_DEFINED != 0,
+            SymbolSource::Export(..) | SymbolSource::DebugFunction(_) => true,
         }
     }
 
@@ -1266,32 +1251,37 @@ impl<'data, 'file, R: ReadRef<'data>> ObjectSymbol<'data> for NosSymbol<'data, '
 
     fn is_weak(&self) -> bool {
         match self.source {
-            SymbolSource::Object(symbol) => symbol.binding == nos::NOS_BINDING_WEAK,
-            SymbolSource::Name(_) => false,
+            SymbolSource::Object(symbol) => symbol.flags.get(LE) & nos::NOS_SYM_REPEATABLE != 0,
+            SymbolSource::Export(..) | SymbolSource::DebugFunction(_) => false,
         }
     }
 
     fn scope(&self) -> SymbolScope {
         match self.source {
             SymbolSource::Object(symbol) => {
-                if symbol.binding == nos::NOS_BINDING_LOCAL {
+                if symbol.scope.get(LE) == nos::NOS_SCOPE_LOCAL {
                     SymbolScope::Compilation
-                } else if symbol.section.get(LE) == nos::NOS_SYMBOL_UNDEFINED {
-                    SymbolScope::Unknown
-                } else if symbol.visibility == nos::NOS_VISIBILITY_EXPORTABLE {
-                    SymbolScope::Dynamic
                 } else {
-                    SymbolScope::Linkage
+                    let flags = symbol.flags.get(LE);
+                    if flags & nos::NOS_SYM_DEFINED == 0 {
+                        SymbolScope::Unknown
+                    } else if flags & nos::NOS_SYM_EXPORT != 0 {
+                        SymbolScope::Dynamic
+                    } else {
+                        SymbolScope::Linkage
+                    }
                 }
             }
-            SymbolSource::Name(_) => SymbolScope::Compilation,
+            SymbolSource::Export(..) => SymbolScope::Dynamic,
+            SymbolSource::DebugFunction(_) => SymbolScope::Compilation,
         }
     }
 
     fn is_global(&self) -> bool {
         match self.source {
-            SymbolSource::Object(symbol) => symbol.binding != nos::NOS_BINDING_LOCAL,
-            SymbolSource::Name(_) => false,
+            SymbolSource::Object(symbol) => symbol.scope.get(LE) == nos::NOS_SCOPE_IMAGE,
+            SymbolSource::Export(..) => true,
+            SymbolSource::DebugFunction(_) => false,
         }
     }
 

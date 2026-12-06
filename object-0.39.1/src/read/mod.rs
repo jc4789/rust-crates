@@ -226,7 +226,7 @@ pub enum FileKind {
     /// See [`macho::MachOFatFile64`].
     #[cfg(feature = "macho")]
     MachOFat64,
-    /// .NOS のオブジェクトかイメージ（アーカイブは [`FileKind::Archive`]）。
+    /// NOS のオブジェクト、イメージ、デバッグ情報。
     ///
     /// [`nos::NosFile`] で読む。
     Nos,
@@ -337,13 +337,7 @@ impl FileKind {
             [0x01, 0xdf, ..] => FileKind::Xcoff32,
             #[cfg(feature = "xcoff")]
             [0x01, 0xf7, ..] => FileKind::Xcoff64,
-            [0x89, b'N', b'O', b'S', 0x0D, 0x0A, 0x00, 0x0A] => {
-                match u32::from_le_bytes([magic[12], magic[13], magic[14], magic[15]]) {
-                    #[cfg(feature = "archive")]
-                    crate::nos::NOS_KIND_ARCHIVE => FileKind::Archive,
-                    _ => FileKind::Nos,
-                }
-            }
+            [0x89, b'N', b'O', b'S', 0x0D, 0x0A, 0x00, 0x0A] => FileKind::Nos,
             _ => return Err(Error("Unknown file magic")),
         };
         Ok(kind)
