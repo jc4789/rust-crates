@@ -3935,10 +3935,11 @@ impl Build {
                     || target.os == "watchos"
                     || target.os == "tvos"
                     || target.os == "visionos"
-                    // Nocturne のシステムの C と C++ の道具は clang と clang++。
-                    || target.os == "nocturne"
                 {
                     clang.into()
+                } else if target.os == "nocturne" {
+                    // Nocturne のシステムの C と C++ の道具は tsuki と tsuki++。
+                    (if self.cpp { "tsuki++" } else { "tsuki" }).into()
                 } else if target.os == "android" {
                     autodetect_android_compiler(&raw_target, gnu, clang, self.env.inherited())
                 } else if target.os == "cloudabi" {
