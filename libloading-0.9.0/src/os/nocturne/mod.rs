@@ -112,6 +112,7 @@ fn query_handle_path(h: libc::n_handle) -> Option<Vec<u8>> {
             return None;
         }
         let sp = &*libc::n_frame_payload(frame).cast::<libc::n_store_path>();
+        if !libc::n_frame_slice_fits(frame, sp.path, 1) {
             return None;
         }
         let t = libc::n_frame_text(frame, sp.path);
@@ -320,10 +321,12 @@ unsafe fn load_handle(file: libc::n_handle, shown: &str) -> Result<Library, crat
     Ok(Library { image })
 }
 
+fn slice_to_string(frame: *const libc::n_frame, slice: libc::n_frame_slice) -> String {
     if slice.count == 0 {
         return String::new();
     }
     unsafe {
+        if !libc::n_frame_slice_fits(frame, slice, 1) {
             return String::new();
         }
         let t = libc::n_frame_text(frame, slice);

@@ -32,9 +32,13 @@ const STD_LAUNCH_SCHEMA: libc::n_schema = libc::n_schema {
 #[repr(C)]
 #[derive(Copy, Clone)]
 struct StdLaunchPayload {
+    args: libc::n_frame_slice,
+    env: libc::n_frame_slice,
+    cwd: libc::n_frame_slice,
     stdin_idx: u64,
     stdout_idx: u64,
     stderr_idx: u64,
+    passed: libc::n_frame_slice,
 }
 
 #[repr(C)]
@@ -97,6 +101,7 @@ fn is_channel_handle(h: libc::n_handle) -> bool {
             return false;
         }
         let ans = &*libc::n_frame_payload(frame).cast::<libc::n_type_answer>();
+        if !libc::n_frame_slice_fits(frame, ans.name, 1) {
             return false;
         }
         let name = libc::n_frame_text(frame, ans.name);

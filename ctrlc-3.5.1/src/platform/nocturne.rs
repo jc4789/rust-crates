@@ -20,7 +20,9 @@ const N_COMMAND_START_SCHEMA: libc::n_schema = libc::n_schema {
 #[derive(Copy, Clone)]
 struct CommandStart {
     flags: u64,
+    args: libc::n_frame_slice,
     cwd: u64,
+    cwd_path: libc::n_frame_slice,
     out: u64,
     r#in: u64,
     ctrl: u64,

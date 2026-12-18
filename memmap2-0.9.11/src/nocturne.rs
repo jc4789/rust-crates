@@ -97,6 +97,7 @@ impl MmapInner {
                 offset: offset - within as u64,
                 cache: 0,
                 numa: 0,
+                ranges: libc::n_frame_slice::default(),
             },
             handle: file,
         };
