@@ -100,7 +100,6 @@ static n_result nocturne_query_path(n_handle h, char *buf, size_t cap, size_t *o
     return -N_ERR_CORRUPT;
   }
   const struct n_store_path *sp = (const struct n_store_path *)n_frame_payload(frame);
-  if( !n_frame_slice_fits(frame, sp->path, 1) ) return -N_ERR_CORRUPT;
   n_text t = n_frame_text(frame, sp->path);
   if( t.byte_len >= cap ) return -N_ERR_TOO_LARGE;
   if( t.byte_len ) memcpy(buf, t.utf8_ptr, (size_t)t.byte_len);
@@ -123,7 +122,6 @@ static n_result nocturne_query_info(n_handle h, uint64_t *out_id, uint64_t *out_
   if( out_size ) *out_size = info->size;
   if( out_is_file ){
     *out_is_file = 0;
-    if( n_frame_slice_fits(frame, info->type, 1) ){
       n_text ty = n_frame_text(frame, info->type);
       if( ty.byte_len == sizeof(N_TYPE_FILE) - 1 &&
           memcmp(ty.utf8_ptr, N_TYPE_FILE, sizeof(N_TYPE_FILE) - 1) == 0 ){
@@ -186,7 +184,6 @@ static n_result nocturne_default_base_path(char *out, size_t cap, size_t *out_le
       n_frame_is(sf->frame, N_COMMAND_START_SCHEMA) &&
       sf->frame->payload_bytes >= sizeof(struct n_command_start) ){
     const struct n_command_start *cs = (const struct n_command_start *)n_frame_payload(sf->frame);
-    if( n_frame_slice_fits(sf->frame, cs->cwd_path, 1) && cs->cwd_path.count > 0 ){
       n_text t = n_frame_text(sf->frame, cs->cwd_path);
       if( t.byte_len < cap ){
         size_t n = nocturne_normalize_path((const char *)t.utf8_ptr, (size_t)t.byte_len, out, cap);

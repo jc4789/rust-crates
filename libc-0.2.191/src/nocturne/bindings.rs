@@ -619,16 +619,13 @@ impl Default for n_frame {
 const _: () = ::core::assert!(::core::mem::size_of::<n_frame>() == 56 && ::core::mem::align_of::<n_frame>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct n_frame_slice {
     pub at: u64,
     pub count: u64,
 }
-impl Default for n_frame_slice {
     fn default() -> Self {
         unsafe { ::core::mem::zeroed() }
     }
 }
-const _: () = ::core::assert!(::core::mem::size_of::<n_frame_slice>() == 16 && ::core::mem::align_of::<n_frame_slice>() == 8);
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_frame_build {
@@ -674,9 +671,7 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_frames>() == 32 && ::core
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_type_answer {
-    pub name: n_frame_slice,
     pub access: u64,
-    pub rights: n_frame_slice,
 }
 impl Default for n_type_answer {
     fn default() -> Self {
@@ -713,10 +708,6 @@ pub const N_LINK_RUNTIME: n_link_reason = 7;
 #[derive(Debug, Copy, Clone)]
 pub struct n_link_failure {
     pub reason: u64,
-    pub image: n_frame_slice,
-    pub library: n_frame_slice,
-    pub symbol: n_frame_slice,
-    pub shape: n_frame_slice,
 }
 impl Default for n_link_failure {
     fn default() -> Self {
@@ -820,7 +811,6 @@ pub const N_FAULT_NO_MEMORY: n_fault_kind = 6;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_fault_counts {
-    pub kinds: n_frame_slice,
     pub made: u64,
     pub mapped: u64,
     pub waited: u64,
@@ -847,7 +837,6 @@ pub struct n_process_usage {
     pub shared_pages: u64,
     pub first_private_pages: u64,
     pub first_shared_pages: u64,
-    pub stages: n_frame_slice,
     pub faults: n_fault_counts,
 }
 impl Default for n_process_usage {
@@ -860,7 +849,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_process_usage>() == 112 &
 #[derive(Debug, Copy, Clone)]
 pub struct n_process_info {
     pub number: u64,
-    pub type_: n_frame_slice,
     pub volume_id: u64,
     pub node_id: u64,
 }
@@ -915,7 +903,6 @@ pub struct n_thread_info {
     pub cpu_ns: u64,
     pub schedule: n_schedule,
     pub throttles: u64,
-    pub name: n_frame_slice,
 }
 impl Default for n_thread_info {
     fn default() -> Self {
@@ -1068,7 +1055,6 @@ pub struct n_section_create {
     pub offset: u64,
     pub cache: u64,
     pub numa: u64,
-    pub ranges: n_frame_slice,
 }
 impl Default for n_section_create {
     fn default() -> Self {
@@ -1408,7 +1394,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_time_zone_offset>() == 48
 #[derive(Debug, Copy, Clone)]
 pub struct n_store_open {
     pub flags: u64,
-    pub type_: n_frame_slice,
     pub lifetime: u64,
     pub id: u64,
 }
@@ -1421,9 +1406,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_store_open>() == 40 && ::
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_store_info {
-    pub type_: n_frame_slice,
-    pub properties: n_frame_slice,
-    pub name: n_frame_slice,
     pub volume_id: u64,
     pub node_id: u64,
     pub size: u64,
@@ -1440,7 +1422,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_store_info>() == 96 && ::
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_store_path {
-    pub path: n_frame_slice,
 }
 impl Default for n_store_path {
     fn default() -> Self {
@@ -1452,13 +1433,10 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_store_path>() == 16 && ::
 #[derive(Debug, Copy, Clone)]
 pub struct n_store_volume {
     pub volume_id: u64,
-    pub label: n_frame_slice,
-    pub letter: n_frame_slice,
     pub total: u64,
     pub used: u64,
     pub available: u64,
     pub block: u64,
-    pub reason: n_frame_slice,
     pub error: i64,
 }
 impl Default for n_store_volume {
@@ -1524,8 +1502,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_store_shared>() == 24 && 
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_store_child {
-    pub name: n_frame_slice,
-    pub type_: n_frame_slice,
     pub node_id: u64,
     pub size: u64,
     pub created: i64,
@@ -1637,7 +1613,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_service_result>() == 16 &
 #[derive(Debug, Copy, Clone)]
 pub struct n_service_query {
     pub tag: u64,
-    pub name: n_frame_slice,
 }
 impl Default for n_service_query {
     fn default() -> Self {
@@ -1648,8 +1623,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_service_query>() == 24 &&
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_service_start {
-    pub name: n_frame_slice,
-    pub handles: n_frame_slice,
     pub device: u64,
     pub claim: u64,
 }
@@ -1664,7 +1637,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_service_start>() == 48 &&
 pub struct n_service_request {
     pub volume_id: u64,
     pub node_id: u64,
-    pub name: n_frame_slice,
     pub from_volume_id: u64,
     pub from_node_id: u64,
     pub from_process: u64,
@@ -1678,7 +1650,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_service_request>() == 56 
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_service_ready {
-    pub ports: n_frame_slice,
 }
 impl Default for n_service_ready {
     fn default() -> Self {
@@ -1731,7 +1702,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_file_choice>() == 32 && :
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_program_action {
-    pub action: n_frame_slice,
 }
 impl Default for n_program_action {
     fn default() -> Self {
@@ -1742,7 +1712,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_program_action>() == 16 &
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_program_open_items {
-    pub items: n_frame_slice,
 }
 impl Default for n_program_open_items {
     fn default() -> Self {
@@ -1755,8 +1724,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_program_open_items>() == 
 pub struct n_program_item {
     pub handle: u64,
     pub folder: u64,
-    pub path: n_frame_slice,
-    pub address: n_frame_slice,
 }
 impl Default for n_program_item {
     fn default() -> Self {
@@ -1882,11 +1849,9 @@ pub struct n_power_state {
     pub serial: u64,
     pub stage: u64,
     pub action: u64,
-    pub reason: n_frame_slice,
     pub forceable: u64,
     pub can_sleep: u64,
     pub can_hibernate: u64,
-    pub detail: n_frame_slice,
 }
 impl Default for n_power_state {
     fn default() -> Self {
@@ -1897,7 +1862,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_power_state>() == 80 && :
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_power_ask {
-    pub cause: n_frame_slice,
     pub count: u64,
 }
 impl Default for n_power_ask {
@@ -1913,10 +1877,8 @@ pub struct n_power_events {
     pub sleep_button_presses: u64,
     pub lid_changes: u64,
     pub wakes: u64,
-    pub asks: n_frame_slice,
     pub last_wake_ns: u64,
     pub last_input_ns: u64,
-    pub last_cause: n_frame_slice,
     pub lid_present: u64,
     pub lid_closed: u64,
     pub can_sleep: u64,
@@ -2208,12 +2170,6 @@ pub struct n_device {
     pub reason: i64,
     pub power: u64,
     pub numa: u64,
-    pub props: n_frame_slice,
-    pub offers: n_frame_slice,
-    pub depends: n_frame_slice,
-    pub connections: n_frame_slice,
-    pub layers: n_frame_slice,
-    pub interrupts: n_frame_slice,
     pub name_at: u64,
     pub location_at: u64,
     pub driver_at: u64,
@@ -2370,7 +2326,6 @@ pub struct n_device_claim_info {
     pub start: u64,
     pub reach: u64,
     pub dma_bits: u64,
-    pub device: n_frame_slice,
 }
 impl Default for n_device_claim_info {
     fn default() -> Self {
@@ -2381,7 +2336,6 @@ const _: () = ::core::assert!(::core::mem::size_of::<n_device_claim_info>() == 4
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct n_device_claim_dependents {
-    pub records: n_frame_slice,
 }
 impl Default for n_device_claim_dependents {
     fn default() -> Self {
@@ -3159,21 +3113,14 @@ unsafe extern "C" {
     pub fn n_frame_fits(frame: *const n_frame, bytes: u64) -> bool;
     pub fn n_frame_payload(frame: *const n_frame) -> *const core::ffi::c_void;
     pub fn n_frame_handles(frame: *const n_frame) -> *const n_handle;
-    pub fn n_frame_slice_fits(frame: *const n_frame, slice: n_frame_slice, element_bytes: u64) -> bool;
-    pub fn n_frame_text(frame: *const n_frame, slice: n_frame_slice) -> n_text;
     pub fn n_frame_build_begin(b: *mut n_frame_build, fixed_bytes: u64, extra_bytes: u64) -> *mut core::ffi::c_void;
-    pub fn n_frame_build_bytes(b: *mut n_frame_build, data: *const core::ffi::c_void, bytes: u64, count: u64) -> n_frame_slice;
-    pub fn n_frame_build_text(b: *mut n_frame_build, text: n_text) -> n_frame_slice;
-    pub fn n_frame_build_room(b: *mut n_frame_build, bytes: u64, count: u64, slice: *mut n_frame_slice) -> *mut core::ffi::c_void;
     pub fn n_frame_build_end(b: *mut n_frame_build, schema: n_schema, handles: *const n_handle, handle_count: u64, out: *mut *mut n_frame, bytes: *mut u64) -> n_result;
     pub fn n_frame_close(frame: *const n_frame, bytes: u64);
-    pub fn n_frame_array(frame: *const n_frame, slice: n_frame_slice, element_bytes: u64) -> *const core::ffi::c_void;
     pub fn n_pack_bound(payload_bytes: u64) -> u64;
     pub fn n_pack_begin(pack: *mut n_pack, element_bytes: u64, count: u64, extra_bytes: u64) -> n_result;
     pub fn n_pack_put(pack: *mut n_pack, i: u64, record: *const core::ffi::c_void, bytes: u64);
     pub fn n_pack_take(pack: *mut n_pack, bytes: u64) -> *mut core::ffi::c_void;
     pub fn n_pack_text(pack: *mut n_pack, text: n_text, out: *mut n_text) -> bool;
-    pub fn n_pack_frame_text(pack: *mut n_pack, frame: *const n_frame, slice: n_frame_slice, out: *mut n_text) -> bool;
     pub fn n_handle_close(h: n_handle) -> n_result;
     pub fn n_handle_duplicate(h: n_handle, access: u64, out: *mut n_handle) -> n_result;
     pub fn n_handle_query(h: n_handle, name: n_text, buffer: *mut n_frame, bytes: u64) -> n_result;
@@ -3291,7 +3238,6 @@ unsafe extern "C" {
     pub fn n_pci_read_info(claim: n_handle, out: *mut n_pci_info) -> n_result;
     pub fn n_pci_config_read(claim: n_handle, target: u64, offset: u64, width: u64) -> n_result;
     pub fn n_pci_config_write(claim: n_handle, offset: u64, width: u64, value: u64) -> n_result;
-    pub fn n_pack_language_texts(pack: *mut n_pack, frame: *const n_frame, slice: n_frame_slice, out: *mut *const n_language_text, count: *mut u64) -> bool;
     pub fn n_language_get(element_bytes: u64, out: *mut *mut n_language) -> n_result;
     pub fn n_language_choose(language: n_text, tags: *const n_text, count: u64, element_bytes: u64) -> n_result;
     pub fn n_setting_get(name: n_text, device: n_text, element_bytes: u64, out: *mut *mut n_setting) -> n_result;
@@ -3882,21 +3828,14 @@ pub mod signatures {
     pub type n_frame_fits = unsafe extern "C" fn(*const n_frame, u64) -> bool;
     pub type n_frame_payload = unsafe extern "C" fn(*const n_frame) -> *const core::ffi::c_void;
     pub type n_frame_handles = unsafe extern "C" fn(*const n_frame) -> *const n_handle;
-    pub type n_frame_slice_fits = unsafe extern "C" fn(*const n_frame, n_frame_slice, u64) -> bool;
-    pub type n_frame_text = unsafe extern "C" fn(*const n_frame, n_frame_slice) -> n_text;
     pub type n_frame_build_begin = unsafe extern "C" fn(*mut n_frame_build, u64, u64) -> *mut core::ffi::c_void;
-    pub type n_frame_build_bytes = unsafe extern "C" fn(*mut n_frame_build, *const core::ffi::c_void, u64, u64) -> n_frame_slice;
-    pub type n_frame_build_text = unsafe extern "C" fn(*mut n_frame_build, n_text) -> n_frame_slice;
-    pub type n_frame_build_room = unsafe extern "C" fn(*mut n_frame_build, u64, u64, *mut n_frame_slice) -> *mut core::ffi::c_void;
     pub type n_frame_build_end = unsafe extern "C" fn(*mut n_frame_build, n_schema, *const n_handle, u64, *mut *mut n_frame, *mut u64) -> n_result;
     pub type n_frame_close = unsafe extern "C" fn(*const n_frame, u64);
-    pub type n_frame_array = unsafe extern "C" fn(*const n_frame, n_frame_slice, u64) -> *const core::ffi::c_void;
     pub type n_pack_bound = unsafe extern "C" fn(u64) -> u64;
     pub type n_pack_begin = unsafe extern "C" fn(*mut n_pack, u64, u64, u64) -> n_result;
     pub type n_pack_put = unsafe extern "C" fn(*mut n_pack, u64, *const core::ffi::c_void, u64);
     pub type n_pack_take = unsafe extern "C" fn(*mut n_pack, u64) -> *mut core::ffi::c_void;
     pub type n_pack_text = unsafe extern "C" fn(*mut n_pack, n_text, *mut n_text) -> bool;
-    pub type n_pack_frame_text = unsafe extern "C" fn(*mut n_pack, *const n_frame, n_frame_slice, *mut n_text) -> bool;
     pub type n_handle_close = unsafe extern "C" fn(n_handle) -> n_result;
     pub type n_handle_duplicate = unsafe extern "C" fn(n_handle, u64, *mut n_handle) -> n_result;
     pub type n_handle_query = unsafe extern "C" fn(n_handle, n_text, *mut n_frame, u64) -> n_result;
@@ -4014,7 +3953,6 @@ pub mod signatures {
     pub type n_pci_read_info = unsafe extern "C" fn(n_handle, *mut n_pci_info) -> n_result;
     pub type n_pci_config_read = unsafe extern "C" fn(n_handle, u64, u64, u64) -> n_result;
     pub type n_pci_config_write = unsafe extern "C" fn(n_handle, u64, u64, u64) -> n_result;
-    pub type n_pack_language_texts = unsafe extern "C" fn(*mut n_pack, *const n_frame, n_frame_slice, *mut *const n_language_text, *mut u64) -> bool;
     pub type n_language_get = unsafe extern "C" fn(u64, *mut *mut n_language) -> n_result;
     pub type n_language_choose = unsafe extern "C" fn(n_text, *const n_text, u64, u64) -> n_result;
     pub type n_setting_get = unsafe extern "C" fn(n_text, n_text, u64, *mut *mut n_setting) -> n_result;

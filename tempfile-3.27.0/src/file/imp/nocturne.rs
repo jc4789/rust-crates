@@ -52,7 +52,6 @@ fn query_handle_path(h: libc::n_handle) -> Option<Vec<u8>> {
             return None;
         }
         let sp = &*libc::n_frame_payload(frame).cast::<libc::n_store_path>();
-        if !libc::n_frame_slice_fits(frame, sp.path, 1) {
             return None;
         }
         let t = libc::n_frame_text(frame, sp.path);
