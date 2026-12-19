@@ -3272,10 +3272,6 @@ impl Build {
 
         if let Some(os_dir) = env::var_os("NOCTURNE_OS_DIR") {
             let os_dir = PathBuf::from(os_dir);
-            if self.cpp {
-                push_inc(&mut cmd, &os_dir.join("ports/llvm/cxx"));
-                push_inc(&mut cmd, &os_dir.join("tools/llvm/src/libcxx/include"));
-            }
             push_inc(&mut cmd, &os_dir.join("user/runtime/include"));
             push_inc(&mut cmd, &os_dir.join("user/lib/c/include"));
             push_inc(&mut cmd, &os_dir.join("common"));
