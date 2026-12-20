@@ -14972,6 +14972,13 @@ struct fts5_api {
 ** A few places in the code require atomic load/store of aligned
 ** integer values.
 */
+#if defined(__tsuki__)
+/* tsuki: <stdatomic.h>, whose operations also take objects that are not _Atomic. */
+# include <stdatomic.h>
+# define SQLITE_ATOMIC_INTRINSICS 1
+# define AtomicLoad(PTR)       atomic_load_explicit((PTR),memory_order_relaxed)
+# define AtomicStore(PTR,VAL)  atomic_store_explicit((PTR),(VAL),memory_order_relaxed)
+#else
 #ifndef __has_extension
 # define __has_extension(x) 0     /* compatibility with non-clang compilers */
 #endif
@@ -14984,6 +14991,7 @@ struct fts5_api {
 # define AtomicLoad(PTR)       (*(PTR))
 # define AtomicStore(PTR,VAL)  (*(PTR) = (VAL))
 #endif
+#endif /* !__tsuki__ */
 
 /*
 ** Include standard header files as necessary
@@ -15172,9 +15180,11 @@ struct fts5_api {
 ** But _XOPEN_SOURCE define causes problems for Mac OS X, so omit
 ** it.
 */
+#if !defined(__nocturne__)  /* Nocturne is not an X/Open system and its C library reads no feature test macro. */
 #if !defined(_XOPEN_SOURCE) && !defined(__DARWIN__) && !defined(__APPLE__)
 #  define _XOPEN_SOURCE 600
 #endif
+#endif /* !__nocturne__ */
 
 /*
 ** NDEBUG and SQLITE_DEBUG are opposites.  It should always be true that

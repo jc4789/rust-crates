@@ -15180,9 +15180,11 @@ struct fts5_api {
 ** But _XOPEN_SOURCE define causes problems for Mac OS X, so omit
 ** it.
 */
-#if !defined(_XOPEN_SOURCE) && !defined(__DARWIN__) && !defined(__APPLE__) && !defined(__nocturne__)
+#if !defined(__nocturne__)  /* Nocturne is not an X/Open system and its C library reads no feature test macro. */
+#if !defined(_XOPEN_SOURCE) && !defined(__DARWIN__) && !defined(__APPLE__)
 #  define _XOPEN_SOURCE 600
 #endif
+#endif /* !__nocturne__ */
 
 /*
 ** NDEBUG and SQLITE_DEBUG are opposites.  It should always be true that

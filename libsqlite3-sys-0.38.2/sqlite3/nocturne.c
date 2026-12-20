@@ -15,6 +15,7 @@
 #include <nocturne/core.h>
 #include <nocturne/core/command.h>
 #include <ctype.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <threads.h>
@@ -638,7 +639,7 @@ static int nocturne_shm_lock(sqlite3_file *file, int offset, int n, int flags){
 
 static void nocturne_shm_barrier(sqlite3_file *file){
   (void)file;
-  __atomic_thread_fence(__ATOMIC_SEQ_CST);
+  atomic_thread_fence(memory_order_seq_cst);
 }
 
 static int nocturne_shm_unmap(sqlite3_file *file, int delete_flag){
@@ -921,5 +922,5 @@ SQLITE_PRIVATE sqlite3_mutex_methods const *sqlite3DefaultMutex(void){
 }
 
 SQLITE_PRIVATE void sqlite3MemoryBarrier(void){
-  __atomic_thread_fence(__ATOMIC_SEQ_CST);
+  atomic_thread_fence(memory_order_seq_cst);
 }
