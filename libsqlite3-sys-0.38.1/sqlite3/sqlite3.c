@@ -14972,8 +14972,8 @@ struct fts5_api {
 ** A few places in the code require atomic load/store of aligned
 ** integer values.
 */
-#if defined(__nocturne__)
-/* Nocturne: the <stdatomic.h> operations take plain (non-_Atomic) objects. */
+#if defined(__tsuki__)
+/* tsuki: <stdatomic.h>, whose operations also take objects that are not _Atomic. */
 # include <stdatomic.h>
 # define SQLITE_ATOMIC_INTRINSICS 1
 # define AtomicLoad(PTR)       atomic_load_explicit((PTR),memory_order_relaxed)
@@ -14991,7 +14991,7 @@ struct fts5_api {
 # define AtomicLoad(PTR)       (*(PTR))
 # define AtomicStore(PTR,VAL)  (*(PTR) = (VAL))
 #endif
-#endif /* !__nocturne__ */
+#endif /* !__tsuki__ */
 
 /*
 ** Include standard header files as necessary
