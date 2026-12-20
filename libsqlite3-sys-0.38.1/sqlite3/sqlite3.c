@@ -14972,6 +14972,13 @@ struct fts5_api {
 ** A few places in the code require atomic load/store of aligned
 ** integer values.
 */
+#if defined(__nocturne__)
+/* Nocturne: the <stdatomic.h> operations take plain (non-_Atomic) objects. */
+# include <stdatomic.h>
+# define SQLITE_ATOMIC_INTRINSICS 1
+# define AtomicLoad(PTR)       atomic_load_explicit((PTR),memory_order_relaxed)
+# define AtomicStore(PTR,VAL)  atomic_store_explicit((PTR),(VAL),memory_order_relaxed)
+#else
 #ifndef __has_extension
 # define __has_extension(x) 0     /* compatibility with non-clang compilers */
 #endif
@@ -14984,6 +14991,7 @@ struct fts5_api {
 # define AtomicLoad(PTR)       (*(PTR))
 # define AtomicStore(PTR,VAL)  (*(PTR) = (VAL))
 #endif
+#endif /* !__nocturne__ */
 
 /*
 ** Include standard header files as necessary
@@ -15172,7 +15180,7 @@ struct fts5_api {
 ** But _XOPEN_SOURCE define causes problems for Mac OS X, so omit
 ** it.
 */
-#if !defined(_XOPEN_SOURCE) && !defined(__DARWIN__) && !defined(__APPLE__)
+#if !defined(_XOPEN_SOURCE) && !defined(__DARWIN__) && !defined(__APPLE__) && !defined(__nocturne__)
 #  define _XOPEN_SOURCE 600
 #endif
 
